@@ -1,0 +1,8 @@
+너는 Codex1(Planner)다. 질문하지 말고 가정을 세워 끝까지 진행해라.
+RUN_ID: plus1_20260218_104508
+목표: model pin verification plus1
+
+작업:
+1) codex_council/planner.md에 초안 계획 작성(우선순위/수용기준/테스트/리스크/롤백)
+2) codex_council/planner.md만 커밋(push 금지)
+3) 마지막 줄: Codex3는 git show codex/planner:codex_council/planner.md 를 읽어 challenge.md를 작성하라

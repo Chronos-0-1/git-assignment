@@ -1,0 +1,1067 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum ArticleStatus {
+  DRAFT
+  SCHEDULED
+  PUBLISHED
+  ARCHIVED
+}
+
+enum MagazineStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum WebhookEventStatus {
+  RECEIVED
+  PROCESSING
+  PROCESSED
+  FAILED
+}
+
+enum Platform {
+  APPLE
+  GOOGLE
+}
+
+enum EntitlementStatus {
+  ACTIVE
+  EXPIRED
+  REVOKED
+}
+
+enum AccountDeletionRequestStatus {
+  REQUESTED
+  PROCESSING
+  DONE
+  REJECTED
+}
+
+enum AccountDeletionRequestVia {
+  WEB
+  IN_APP
+}
+
+enum IapProductType {
+  SUBSCRIPTION
+  NON_CONSUMABLE
+  CONSUMABLE
+}
+
+enum AuditAction {
+  AUTH_LOGIN
+  AUTH_LOGOUT
+  ACCOUNT_DELETE
+  IAP_VERIFY_ATTEMPT
+  IAP_VERIFY_SUCCESS
+  IAP_VERIFY_FAILURE
+  ENTITLEMENT_UPDATE
+  WEBHOOK_RECEIVED
+  WEBHOOK_PROCESSED
+  WEBHOOK_FAILED
+  ADMIN_ACTION
+  SECURITY_RATE_LIMIT_BLOCK
+}
+
+enum CronRunStatus {
+  RUNNING
+  SUCCESS
+  FAILED
+  SKIPPED
+}
+
+model Article {
+  id          String        @id @default(cuid())
+  slug        String        @unique
+  title       String
+  dek         String?
+  searchText  String        @default("")
+  searchTextUpdatedAt DateTime?
+  blocksHash  String        @default("")
+  derivedUpdatedAt DateTime?
+  status      ArticleStatus @default(DRAFT)
+  publishedAt DateTime?
+  scheduledAt DateTime?
+
+  coverAssetId String?
+  coverAsset   Asset? @relation("ArticleCover", fields: [coverAssetId], references: [id], onDelete: SetNull)
+
+  /// Option A baseline: contracts BlockDTO[] shape is stored as raw JSON.
+  blocks Json?
+
+  tags             ArticleTag[]
+  authors          ArticleAuthor[]
+  magazineCurations MagazineArticle[]
+  figures          ArticleFigure[]
+  revisions        ArticleRevision[]
+  previewTokens    ArticlePreviewToken[]
+  bookmarks        Bookmark[]
+  readingProgresses ReadingProgress[]
+  readingStates    ReadingState[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status])
+  @@index([publishedAt])
+  @@index([status, publishedAt])
+  @@index([status, createdAt])
+  @@index([scheduledAt])
+  @@index([createdAt])
+  @@index([updatedAt])
+  @@index([coverAssetId])
+}
+
+model Author {
+  id   String @id @default(cuid())
+  slug String @unique
+  name String
+  bio  String?
+
+  articles ArticleAuthor[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Tag {
+  id   String @id @default(cuid())
+  slug String @unique
+  name String
+
+  articles ArticleTag[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Magazine {
+  id          String  @id @default(cuid())
+  slug        String  @unique
+  title       String
+  subtitle    String?
+  templateKey String
+  themeKey    String
+  status      MagazineStatus @default(PUBLISHED)
+  featured    Boolean @default(false)
+
+  /// sections definition keeps DTO-compatible structure (e.g. [{ key, title, description }]).
+  sections Json?
+  /// optional focal placement for cover media in percentages + zoom
+  coverPlacement Json?
+
+  coverAssetId String?
+  coverAsset   Asset? @relation("MagazineCover", fields: [coverAssetId], references: [id], onDelete: SetNull)
+
+  articleCurations MagazineArticle[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([featured])
+  @@index([status])
+  @@index([status, featured, createdAt])
+  @@index([createdAt])
+  @@index([coverAssetId])
+}
+
+/// We use join table + order for magazine/article curation so ordering and section grouping
+/// remain queryable/sortable in SQL from day one.
+model MagazineArticle {
+  id         String @id @default(cuid())
+  magazineId String
+  articleId  String
+  order      Int    @default(0)
+  sectionKey String?
+  isFeatured Boolean @default(false)
+
+  magazine Magazine @relation(fields: [magazineId], references: [id], onDelete: Cascade)
+  article  Article  @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@unique([magazineId, articleId])
+  @@index([magazineId, order])
+  @@index([articleId])
+}
+
+model ArticleTag {
+  articleId String
+  tagId     String
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  tag     Tag     @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  assignedAt DateTime @default(now())
+
+  @@id([articleId, tagId])
+  @@index([tagId])
+}
+
+model ArticleAuthor {
+  articleId String
+  authorId  String
+  order     Int     @default(0)
+  role      String?
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  author  Author  @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  assignedAt DateTime @default(now())
+
+  @@id([articleId, authorId])
+  @@index([authorId])
+  @@index([articleId, order])
+}
+
+model Asset {
+  id         String   @id @default(cuid())
+  url        String   @unique
+  storageKey String?
+  mimeType   String?
+  sizeBytes  Int?
+  width      Int?
+  height     Int?
+  alt        String
+  caption    String?
+  credit     String?
+  updatedAt  DateTime @default(now()) @updatedAt
+  deletedAt  DateTime?
+
+  articleCovers  Article[]  @relation("ArticleCover")
+  magazineCovers Magazine[] @relation("MagazineCover")
+  articleFigures ArticleFigure[]
+  variants       AssetVariant[]
+
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([deletedAt])
+}
+
+model AssetVariant {
+  id         String   @id @default(cuid())
+  assetId    String
+  format     String
+  width      Int
+  height     Int?
+  url        String
+  storageKey String?
+  mimeType   String?
+  sizeBytes  Int?
+  createdAt  DateTime @default(now())
+
+  asset Asset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@unique([assetId, format, width])
+  @@index([assetId, createdAt])
+}
+
+model ArticleFigure {
+  id        String   @id @default(cuid())
+  articleId String
+  order     Int
+  assetId   String
+  alt       String
+  caption   String?
+  credit    String?
+  blockType String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  asset   Asset   @relation(fields: [assetId], references: [id], onDelete: Restrict)
+
+  @@unique([articleId, order])
+  @@index([articleId])
+  @@index([assetId])
+}
+
+model ArticleRevision {
+  id          String   @id @default(cuid())
+  articleId   String
+  revision    Int
+  reason      String?
+  snapshot    Json
+  createdAt   DateTime @default(now())
+  actorRole   String?
+  actorUserId String?
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@unique([articleId, revision])
+  @@index([articleId, createdAt])
+}
+
+model ArticlePreviewToken {
+  id          String   @id @default(cuid())
+  tokenHash   String   @unique
+  articleId   String
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  createdAt   DateTime @default(now())
+  usedAt      DateTime?
+  actorRole   String?
+  actorUserId String?
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@index([articleId, expiresAt])
+}
+
+model User {
+  id           String  @id @default(cuid())
+  email        String? @unique
+  status       String  @default("active")
+  passwordHash String?
+  emailVerified Boolean @default(false)
+  emailVerifiedAt DateTime?
+  mergedIntoUserId String?
+
+  deletedAt DateTime?
+
+  sessions         UserSession[]
+  entitlements     UserEntitlement[]
+  entitlementSync  UserEntitlementSyncState?
+  iapTransactions  IapTransaction[]
+  deletionRequests AccountDeletionRequest[]
+  deletionAudits   AccountDeletionAudit[]
+  oauthAccounts    OAuthAccount[]
+  bookmarks        Bookmark[]
+  readingProgresses ReadingProgress[]
+  passwordResetTokens PasswordResetToken[]
+  emailVerificationTokens EmailVerificationToken[]
+  preference         UserPreference?
+  pushDevices        PushDevice[]
+  billingCustomer    BillingCustomer?
+  billingEvents      BillingEvent[]
+  mergedInto         User?   @relation("UserMerge", fields: [mergedIntoUserId], references: [id], onDelete: SetNull)
+  mergedFrom         User[]  @relation("UserMerge")
+  analyticsEvents     AnalyticsEvent[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([mergedIntoUserId])
+}
+
+model UserPreference {
+  userId           String   @id
+  analyticsOptOut  Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model OAuthAccount {
+  id             String   @id @default(cuid())
+  provider       String
+  providerUserId String
+  userId         String
+  email          String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerUserId])
+  @@index([userId])
+}
+
+model MagicLinkToken {
+  id        String   @id @default(cuid())
+  email     String
+  tokenHash String   @unique
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+  usedAt    DateTime?
+
+  @@index([email, expiresAt])
+}
+
+model AuthMagicLinkRequestLog {
+  id        String   @id @default(cuid())
+  email     String
+  ipHash    String?
+  createdAt DateTime @default(now())
+
+  @@index([email, createdAt])
+  @@index([ipHash, createdAt])
+}
+
+model UserSession {
+  id         String   @id @default(cuid())
+  userId     String
+  tokenHash  String   @unique
+  accessTokenHash  String?  @unique
+  accessExpiresAt  DateTime?
+  refreshTokenHash String?  @unique
+  refreshExpiresAt DateTime?
+  createdAt  DateTime @default(now())
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  lastUsedAt DateTime?
+  userAgent  String?
+  ip         String?
+  ipHash     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@index([accessExpiresAt])
+  @@index([refreshExpiresAt])
+}
+
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+
+  requestId String?
+  ipHash    String?
+  userAgent String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model EmailVerificationToken {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+
+  requestId String?
+  ipHash    String?
+  userAgent String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Bookmark {
+  id        String   @id @default(cuid())
+  userId    String
+  articleId String
+  createdAt DateTime @default(now())
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, articleId])
+  @@index([userId, createdAt])
+}
+
+model ReadingProgress {
+  id         String   @id @default(cuid())
+  userId     String
+  articleId  String
+  progress   Float    @default(0)
+  lastReadAt DateTime @default(now())
+  meta       Json?
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, articleId])
+  @@index([userId, lastReadAt])
+}
+
+model ReadingState {
+  id          String   @id @default(cuid())
+  subjectType String
+  subjectId   String
+  articleId   String
+  openedAt    DateTime @default(now())
+  lastSeenAt  DateTime @updatedAt
+  readCount   Int      @default(1)
+  progress    Float?
+  completedAt DateTime?
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@unique([subjectType, subjectId, articleId])
+  @@index([subjectType, subjectId, lastSeenAt])
+  @@index([articleId, lastSeenAt])
+}
+
+model PersonalizationPreference {
+  id          String   @id @default(cuid())
+  subjectType String
+  subjectId   String
+  optOut      Boolean  @default(false)
+  updatedAt   DateTime @updatedAt
+
+  @@unique([subjectType, subjectId])
+  @@index([updatedAt])
+}
+
+model UserEntitlementSyncState {
+  userId        String   @id
+  lockUntil     DateTime?
+  lastSyncedAt  DateTime?
+  lastAttemptAt DateTime?
+  cooldownUntil DateTime?
+  lastError     String?
+  failCount     Int      @default(0)
+  updatedAt     DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([lockUntil])
+  @@index([cooldownUntil])
+  @@index([lastSyncedAt])
+}
+
+model IapProduct {
+  id            String   @id @default(cuid())
+  key           String   @unique
+  platform      Platform
+  storeProductId String
+  productType   IapProductType @default(SUBSCRIPTION)
+  title         String
+  description   String?
+  active        Boolean  @default(true)
+
+  entitlements ProductEntitlement[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([platform, storeProductId])
+  @@index([active])
+}
+
+model Entitlement {
+  id          String  @id @default(cuid())
+  key         String  @unique
+  description String?
+
+  products ProductEntitlement[]
+  users    UserEntitlement[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model ProductEntitlement {
+  productId     String
+  entitlementId String
+
+  product     IapProduct  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  entitlement Entitlement @relation(fields: [entitlementId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@id([productId, entitlementId])
+  @@index([entitlementId])
+}
+
+model UserEntitlement {
+  id            String            @id @default(cuid())
+  userId        String
+  entitlementId String
+  status        EntitlementStatus @default(ACTIVE)
+  startedAt     DateTime
+  expiresAt     DateTime?
+  sourcePlatform Platform?
+  sourceRef     String?
+
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  entitlement Entitlement @relation(fields: [entitlementId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, entitlementId])
+  @@index([entitlementId, status])
+  @@index([expiresAt])
+}
+
+model IapTransaction {
+  id                    String   @id @default(cuid())
+  platform              Platform
+  storeProductId        String
+  userId                String?
+  purchaseToken         String?
+  transactionId         String?
+  originalTransactionId String?
+  status                String
+  error                 String?
+  purchaseDate          DateTime?
+  expiresAt             DateTime?
+  rawPayload            Json?
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([platform, storeProductId])
+  @@index([userId])
+  @@unique([platform, transactionId])
+  @@unique([platform, purchaseToken])
+}
+
+model SubscriptionEntitlement {
+  id            String   @id @default(cuid())
+  appUserId     String
+  entitlementId String
+  active        Boolean  @default(false)
+  productId     String?
+  store         String?
+  environment   String?
+  expiresAt     DateTime?
+  lastEventId   String?
+  lastEventType String?
+  lastEventAt   DateTime?
+  lastSyncedAt  DateTime?
+  source        String?
+  overrideActive    Boolean?
+  overrideExpiresAt DateTime?
+  overrideNote      String?
+  overrideUpdatedAt DateTime?
+  rawEvent      Json?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([appUserId, entitlementId])
+  @@index([appUserId])
+  @@index([updatedAt])
+}
+
+model EntitlementReconcileRun {
+  id           String   @id @default(cuid())
+  startedAt    DateTime @default(now())
+  finishedAt   DateTime?
+  mode         String
+  requestedBy  String?
+  targetUserId String?
+  ok           Boolean  @default(false)
+  error        String?
+  processed    Int      @default(0)
+  updated      Int      @default(0)
+
+  @@index([mode, startedAt])
+  @@index([targetUserId, startedAt])
+}
+
+model AppUserAlias {
+  id        String   @id @default(cuid())
+  alias     String   @unique
+  appUserId String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([appUserId])
+}
+
+model BillingCustomer {
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  rcAppUserId String   @unique
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([rcAppUserId])
+}
+
+model BillingEvent {
+  id              String   @id @default(cuid())
+  createdAt       DateTime @default(now())
+  provider        String
+  eventType       String?
+  providerEventId String?
+  rcAppUserId     String?
+  userId          String?
+  wasActive       Boolean?
+  isActive        Boolean?
+  expiresAt       DateTime?
+  productId       String?
+  entitlementId   String?
+  source          String
+  note            String?
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([userId, createdAt])
+  @@index([provider, providerEventId])
+  @@index([rcAppUserId, createdAt])
+}
+
+model AccountDeletionRequest {
+  id        String                    @id @default(cuid())
+  email     String
+  emailNorm String
+  userId    String?
+  via       AccountDeletionRequestVia @default(WEB)
+  reason    String?
+  status    AccountDeletionRequestStatus @default(REQUESTED)
+  ip        String?
+  userAgent String?
+  notes     String?
+  scheduledAt DateTime?
+  canceledAt  DateTime?
+  confirmedAt DateTime?
+  executedAt  DateTime?
+  lastError   String?
+
+  requestedAt DateTime @default(now())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  processedAt DateTime?
+
+  user          User?                  @relation(fields: [userId], references: [id], onDelete: SetNull)
+  confirmTokens DeletionConfirmToken[]
+  audits        AccountDeletionAudit[]
+
+  @@index([email])
+  @@index([emailNorm, requestedAt])
+  @@index([userId])
+  @@index([requestedAt])
+  @@index([createdAt])
+  @@index([status])
+  @@index([status, scheduledAt])
+  @@unique([emailNorm, via])
+}
+
+model DeletionConfirmToken {
+  id        String   @id @default(cuid())
+  requestId String
+  tokenHash String   @unique
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+  usedAt    DateTime?
+
+  request AccountDeletionRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+
+  @@index([requestId, expiresAt])
+}
+
+model AccountDeletionAudit {
+  id        String   @id @default(cuid())
+  requestId String?
+  userId    String?
+  actor     String
+  action    String
+  createdAt DateTime @default(now())
+  detail    Json?
+
+  request AccountDeletionRequest? @relation(fields: [requestId], references: [id], onDelete: SetNull)
+  user    User?                   @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([requestId, createdAt])
+}
+
+model SupportTicket {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  status      String   @default("open")
+  category    String
+
+  message      String
+  contactEmail String?
+
+  subjectType   String
+  subjectIdHash String?
+  userId        String?
+
+  includeDiagnostics Boolean @default(false)
+  diagnostics        Json?
+  lastErrorCode      String?
+  lastRequestId      String?
+
+  adminNote String?
+
+  @@index([status, createdAt])
+  @@index([createdAt])
+}
+
+model RateLimitBucket {
+  id          String   @id
+  scope       String
+  key         String
+  windowStart DateTime
+  count       Int      @default(0)
+  updatedAt   DateTime @updatedAt
+
+  @@index([scope, key, windowStart])
+}
+
+model RateLimitCounter {
+  id            String   @id @default(cuid())
+  scope         String
+  keyHash       String
+  windowStart   Int
+  windowSeconds Int
+  count         Int      @default(0)
+  updatedAt     DateTime @updatedAt
+
+  @@unique([scope, keyHash, windowStart, windowSeconds])
+  @@index([scope, windowStart])
+}
+
+model AuditLog {
+  id          String      @id @default(cuid())
+  action      AuditAction
+  actorUserId String?
+  actorRole   String?
+  targetType  String?
+  targetId    String?
+  message     String?
+  meta        Json?
+  ip          String?
+  ipHash      String?
+  emailHash   String?
+  userAgent   String?
+  requestId   String?
+  createdAt   DateTime    @default(now())
+
+  @@index([action, createdAt])
+  @@index([actorUserId, createdAt])
+  @@index([targetType, targetId])
+}
+
+model WebhookEvent {
+  id       String             @id @default(cuid())
+  provider String
+  eventId  String
+  status   WebhookEventStatus @default(RECEIVED)
+  appUserId String?
+  eventType String?
+  userId    String?
+  summary   String?
+
+  receivedAt  DateTime @default(now())
+  processedAt DateTime?
+  error       String?
+  payload     Json?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([provider, eventId])
+  @@index([provider, status])
+  @@index([receivedAt])
+  @@index([provider, receivedAt])
+  @@index([provider, appUserId])
+  @@index([provider, userId])
+}
+
+model SubscriptionSyncJob {
+  id          String   @id @default(cuid())
+  provider    String
+  appUserId   String
+  userId      String?
+  status      String   @default("pending")
+  attempts    Int      @default(0)
+  nextRunAt   DateTime @default(now())
+  lastError   String?
+  lockedAt    DateTime?
+  processedAt DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([provider, appUserId])
+  @@index([provider, status, nextRunAt])
+  @@index([userId, updatedAt])
+}
+
+model AdminSession {
+  id         String   @id @default(cuid())
+  tokenHash  String   @unique
+  role       String   @default("admin")
+  createdAt  DateTime @default(now())
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  lastSeenAt DateTime?
+  updatedAt  DateTime @updatedAt
+
+  @@index([role, expiresAt])
+  @@index([revokedAt, expiresAt])
+}
+
+model AlertState {
+  id         String   @id @default(cuid())
+  key        String   @unique
+  lastSentAt DateTime?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([updatedAt])
+}
+
+model AppConfig {
+  key       String   @id
+  value     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([updatedAt])
+}
+
+model PushDevice {
+  id         String   @id @default(cuid())
+  provider   String
+  platform   String
+  token      String
+  tokenHash  String
+  userId     String?
+  appVersion String?
+  locale     String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  lastSeenAt DateTime @default(now())
+  revokedAt  DateTime?
+
+  user     User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
+  attempts PushSendAttempt[]
+
+  @@unique([provider, token])
+  @@index([tokenHash])
+  @@index([userId, updatedAt])
+  @@index([revokedAt, updatedAt])
+}
+
+model PushCampaign {
+  id          String   @id @default(cuid())
+  status      String
+  title       String
+  body        String
+  data        Json?
+  audience    String
+  platform    String
+  scheduledAt DateTime @default(now())
+  startedAt   DateTime?
+  finishedAt  DateTime?
+  cursor      String?
+  sentCount   Int      @default(0)
+  failCount   Int      @default(0)
+  lastError   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  attempts PushSendAttempt[]
+
+  @@index([status, scheduledAt])
+  @@index([status, updatedAt])
+}
+
+model PushSendAttempt {
+  id         String   @id @default(cuid())
+  campaignId String
+  deviceId   String
+  provider   String
+  ok         Boolean
+  errorCode  String?
+  createdAt  DateTime @default(now())
+
+  campaign PushCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  device   PushDevice   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([campaignId, createdAt])
+  @@index([deviceId, createdAt])
+}
+
+model AnalyticsEvent {
+  id          String   @id @default(cuid())
+  occurredAt  DateTime @default(now())
+  subjectType String   @default("unknown")
+  subjectIdHash String?
+  name        String
+  properties  Json?
+  context     Json?
+  userAgent   String?
+  userId      String?
+  anonymousId String?
+  sessionId   String?
+  platform    String?
+  appVersion  String?
+  route       String?
+  referrer    String?
+  articleSlug String?
+  props       Json?
+  requestId   String?
+  createdAt   DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([occurredAt])
+  @@index([name, occurredAt])
+  @@index([subjectType, subjectIdHash, occurredAt])
+  @@index([createdAt])
+  @@index([name, createdAt])
+  @@index([userId, createdAt])
+  @@index([anonymousId, createdAt])
+  @@index([articleSlug, createdAt])
+}
+
+model Experiment {
+  id          String   @id @default(cuid())
+  env         String
+  key         String
+  status      String
+  description String?
+  variants    Json
+  startedAt   DateTime?
+  endedAt     DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([env, key])
+  @@index([env, status, updatedAt])
+}
+
+model ExperimentAssignment {
+  id            String   @id @default(cuid())
+  env           String
+  experimentKey String
+  subjectType   String
+  subjectId     String
+  variantId     String
+  assignedAt    DateTime @default(now())
+
+  @@unique([env, experimentKey, subjectType, subjectId])
+  @@index([env, experimentKey, variantId])
+}
+
+model CronJobRun {
+  id         String        @id @default(cuid())
+  jobName    String
+  windowKey  String
+  status     CronRunStatus @default(RUNNING)
+  startedAt  DateTime      @default(now())
+  finishedAt DateTime?
+  requestId  String?
+  stats      Json?
+  error      String?
+
+  @@unique([jobName, windowKey])
+  @@index([jobName, startedAt])
+  @@index([status, startedAt])
+}

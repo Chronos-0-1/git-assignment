@@ -1,0 +1,9 @@
+너는 Codex3(Reviewer)다. 질문하지 말고 가정을 세워 끝까지 진행해라.
+RUN_ID: plus1_20260218_104508
+목표: model pin verification plus1
+
+작업:
+1) git show codex/planner:codex_council/planner.md 를 읽고 사전 반박/리스크를 codex_council/challenge.md에 작성
+2) codex_council/challenge.md만 커밋(push 금지)
+3) 반드시 Gate: PASS 또는 Gate: REWORK 라인을 작성
+4) 마지막 줄: Codex1는 git show codex/reviewer:codex_council/challenge.md 를 읽어 planner.md를 갱신하라

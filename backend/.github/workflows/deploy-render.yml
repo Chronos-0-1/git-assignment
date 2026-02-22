@@ -1,0 +1,59 @@
+name: Deploy Backend (Render)
+
+on:
+  push:
+    branches:
+      - develop
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Deployment target"
+        required: true
+        default: "staging"
+        type: choice
+        options:
+          - staging
+          - production
+
+jobs:
+  deploy-staging:
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.target == 'staging')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Render staging deploy
+        run: |
+          test -n "$RENDER_STAGING_DEPLOY_HOOK_URL"
+          curl -fsS -X POST "$RENDER_STAGING_DEPLOY_HOOK_URL"
+        env:
+          RENDER_STAGING_DEPLOY_HOOK_URL: ${{ secrets.RENDER_STAGING_DEPLOY_HOOK_URL }}
+
+      - name: Smoke test staging
+        run: |
+          test -n "$STAGING_BASE_URL"
+          sleep 20
+          curl -fsS "$STAGING_BASE_URL/api/health"
+          curl -fsS "$STAGING_BASE_URL/api/version"
+          curl -fsS "$STAGING_BASE_URL/api/articles?page=1&pageSize=2"
+        env:
+          STAGING_BASE_URL: ${{ vars.STAGING_BASE_URL }}
+
+  deploy-production:
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.target == 'production'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Render production deploy
+        run: |
+          test -n "$RENDER_PRODUCTION_DEPLOY_HOOK_URL"
+          curl -fsS -X POST "$RENDER_PRODUCTION_DEPLOY_HOOK_URL"
+        env:
+          RENDER_PRODUCTION_DEPLOY_HOOK_URL: ${{ secrets.RENDER_PRODUCTION_DEPLOY_HOOK_URL }}
+
+      - name: Smoke test production
+        run: |
+          test -n "$PRODUCTION_BASE_URL"
+          sleep 20
+          curl -fsS "$PRODUCTION_BASE_URL/api/health"
+          curl -fsS "$PRODUCTION_BASE_URL/api/version"
+          curl -fsS "$PRODUCTION_BASE_URL/api/articles?page=1&pageSize=2"
+        env:
+          PRODUCTION_BASE_URL: ${{ vars.PRODUCTION_BASE_URL }}

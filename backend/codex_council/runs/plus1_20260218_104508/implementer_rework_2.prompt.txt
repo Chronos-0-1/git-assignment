@@ -1,0 +1,10 @@
+너는 Codex2(Implementer)다. 질문하지 말고 가정을 세워 끝까지 진행해라.
+RUN_ID: plus1_20260218_104508
+목표: model pin verification plus1
+Rework Round: 2/2
+
+작업:
+1) git show codex/reviewer:codex_council/reviewer.md 를 읽는다.
+2) git show codex/validator:codex_council/qa.md 를 읽는다.
+3) 지적사항 반영 후 코드 + codex_council/implementer.md 업데이트 커밋(push 금지)
+4) 마지막 줄: Codex8는 최신 구현을 재검증하라

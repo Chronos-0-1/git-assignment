@@ -1,0 +1,8 @@
+run_id=cycle_20260217_190329
+goal=arte team5 smoke
+started_at=2026-02-17 19:03:29 +0900
+dry_run=1
+autostash=1
+notify_mac=1
+notify_bell=0
+notify_webhook_set=no

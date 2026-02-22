@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+set -euo pipefail
+branch="$(git rev-parse --abbrev-ref HEAD)"
+files="$(git diff --cached --name-only)"
+
+check_only_file() {
+  local allowed="$1"
+  while IFS= read -r f; do
+    [ -z "$f" ] && continue
+    if [ "$f" != "$allowed" ]; then
+      echo "[$branch]에서는 $allowed 만 커밋 가능: $f"
+      exit 1
+    fi
+  done <<< "$files"
+}
+
+case "$branch" in
+  codex/leader)
+    check_only_file "codex_council/decision.md"
+    release_doc="$(git show codex/release:codex_council/release.md 2>/dev/null || true)"
+    release_upper="$(printf '%s\n' "$release_doc" | tr '[:lower:]' '[:upper:]')"
+    if printf '%s\n' "$release_upper" | grep -q 'NO-GO'; then
+      decision_doc="$(git show :codex_council/decision.md 2>/dev/null || true)"
+      decision_line="$(
+        printf '%s\n' "$decision_doc" | awk '
+          /^## Decision/ { in_block=1; next }
+          /^## / { if (in_block) exit }
+          in_block && NF { print; exit }
+        '
+      )"
+      decision_upper="$(printf '%s' "$decision_line" | tr '[:lower:]' '[:upper:]')"
+      if [[ "$decision_upper" == *"ACCEPT"* ]]; then
+        echo "[codex/leader] release가 NO-GO인 상태에서는 decision을 ACCEPT로 커밋할 수 없음"
+        exit 1
+      fi
+    fi
+    ;;
+  codex/planner)
+    check_only_file "codex_council/planner.md"
+    ;;
+  codex/reviewer)
+    while IFS= read -r f; do
+      [ -z "$f" ] && continue
+      if [ "$f" != "codex_council/reviewer.md" ] && [ "$f" != "codex_council/challenge.md" ]; then
+        echo "[codex/reviewer]에서는 codex_council/reviewer.md 또는 codex_council/challenge.md 만 커밋 가능: $f"
+        exit 1
+      fi
+    done <<< "$files"
+    ;;
+  codex/implementer)
+    echo "$files" | grep -q '^codex_council/implementer\.md$' || {
+      echo "[codex/implementer] 구현 요약을 codex_council/implementer.md에 기록해야 함"
+      exit 1
+    }
+    ;;
+  codex/frontend)
+    echo "$files" | grep -q '^codex_council/frontend\.md$' || {
+      echo "[codex/frontend] 프론트 구현 요약을 codex_council/frontend.md에 기록해야 함"
+      exit 1
+    }
+    ;;
+  codex/data)
+    echo "$files" | grep -q '^codex_council/data\.md$' || {
+      echo "[codex/data] 데이터 구현 요약을 codex_council/data.md에 기록해야 함"
+      exit 1
+    }
+    ;;
+  codex/security)
+    echo "$files" | grep -q '^codex_council/security\.md$' || {
+      echo "[codex/security] 보안 검토 요약을 codex_council/security.md에 기록해야 함"
+      exit 1
+    }
+    ;;
+  codex/release)
+    check_only_file "codex_council/release.md"
+    ;;
+  codex/validator)
+    check_only_file "codex_council/qa.md"
+    ;;
+esac

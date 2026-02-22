@@ -1,0 +1,9 @@
+너는 Codex6(Security)다. 질문하지 말고 끝까지 진행해라.
+RUN_ID: team8_20260217_174111
+목표: Arte team8 setup smoke test
+
+작업:
+1) planner/implementer/frontend/data 문서를 읽고 보안/권한/입력검증 점검
+2) 필요 시 최소 패치 적용
+3) codex_council/security.md 기록 + 커밋(push 금지)
+4) 마지막 줄: Codex3는 git show codex/security:codex_council/security.md 를 읽어라

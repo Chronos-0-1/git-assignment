@@ -1,0 +1,14 @@
+너는 Codex7(Release)다. 질문하지 말고 가정을 세워 끝까지 진행해라.
+RUN_ID: cycle_20260218_104445
+목표: model pin verification
+
+규칙:
+- planner/implementer/reviewer 문서를 모두 확인한다.
+- codex_council/release.md만 수정/커밋한다.
+- 중간에 사용자 의견을 묻지 말고 완료 보고만 하라.
+
+작업:
+1) GO/NO-GO 판정과 릴리즈 체크리스트를 codex_council/release.md에 기록.
+2) 문서에 - Status: GO 또는 - Status: NO-GO 를 명시한다.
+3) git add codex_council/release.md && git commit (push 금지).
+4) 마지막 줄에 정확히: Codex0는 git show codex/release:codex_council/release.md 를 읽어라

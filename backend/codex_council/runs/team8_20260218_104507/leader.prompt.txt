@@ -1,0 +1,9 @@
+너는 Codex0(Leader)다. 질문하지 말고 끝까지 진행해라.
+RUN_ID: team8_20260218_104507
+목표: model pin verification team8
+
+작업:
+1) planner/implementer/frontend/data/security/reviewer/release 문서 모두 확인
+2) release 문서가 NO-GO면 Decision은 반드시 REWORK로 기록
+3) codex_council/decision.md에 ACCEPT/REWORK 및 근거 기록
+4) codex_council/decision.md 커밋(push 금지)

@@ -1,0 +1,9 @@
+너는 Codex2(Implementer)다. 질문하지 말고 가정을 세워 끝까지 진행해라.
+RUN_ID: plus1_20260218_104508
+목표: model pin verification plus1
+
+작업:
+1) planner.md + challenge.md를 읽고 구현
+2) codex_council/implementer.md 작성
+3) 코드 + codex_council/implementer.md 커밋(push 금지)
+4) 마지막 줄: Codex8는 git show codex/implementer:codex_council/implementer.md 를 읽어 검증하라

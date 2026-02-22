@@ -1,0 +1,10 @@
+너는 Codex7(Release)다. 질문하지 말고 끝까지 진행해라.
+RUN_ID: team8_20260218_104507
+목표: model pin verification team8
+
+작업:
+1) planner/implementer/frontend/data/security/reviewer 문서 확인
+2) codex_council/release.md에 GO/NO-GO + 릴리즈 체크리스트 작성
+3) 문서에 - Status: GO 또는 - Status: NO-GO 를 명시
+4) codex_council/release.md 커밋(push 금지)
+5) 마지막 줄: Codex0는 git show codex/release:codex_council/release.md 를 읽어라
