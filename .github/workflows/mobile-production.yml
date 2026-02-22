@@ -1,0 +1,227 @@
+name: Mobile Production Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+concurrency:
+  group: mobile-production-release
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    name: Preflight (Doctor + CI Smoke)
+    runs-on: ubuntu-latest
+    environment: production
+    outputs:
+      ios_ready: ${{ steps.check.outputs.ios_ready }}
+      android_ready: ${{ steps.check.outputs.android_ready }}
+    env:
+      VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || secrets.VITE_API_BASE_URL }}
+      MATCH_GIT_URL: ${{ secrets.MATCH_GIT_URL }}
+      MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID || secrets.APP_STORE_CONNECT_KEY_ID || secrets.APP_STORE_CONNECT_API_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID || secrets.APP_STORE_CONNECT_ISSUER_ID || secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+      ASC_KEY_BASE64: ${{ secrets.ASC_KEY_BASE64 || secrets.APP_STORE_CONNECT_KEY_BASE64 || secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}
+      IOS_APP_IDENTIFIER_PRODUCTION: ${{ vars.IOS_APP_IDENTIFIER_PRODUCTION || secrets.IOS_APP_IDENTIFIER_PRODUCTION }}
+      IOS_DISPLAY_NAME_PRODUCTION: ${{ vars.IOS_DISPLAY_NAME_PRODUCTION || 'ARTE' }}
+      IOS_APPICON_NAME_PRODUCTION: ${{ vars.IOS_APPICON_NAME_PRODUCTION || 'AppIcon' }}
+      ANDROID_PACKAGE_NAME_PRODUCTION: ${{ vars.ANDROID_PACKAGE_NAME_PRODUCTION || secrets.ANDROID_PACKAGE_NAME_PRODUCTION }}
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      PLAY_JSON_KEY_BASE64: ${{ secrets.PLAY_JSON_KEY_BASE64 }}
+      CI: "true"
+      FASTLANE_SKIP_UPDATE_CHECK: "true"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Dry-run web build + Capacitor sync (secrets optional)
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${VITE_API_BASE_URL:-}" ]]; then
+            export VITE_API_BASE_URL="https://api.invalid.local"
+            echo "::notice::VITE_API_BASE_URL not set. Using placeholder for dry-run build."
+          fi
+          npm run build:web
+          npx cap sync android
+
+      - name: Setup Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.2"
+          bundler-cache: true
+
+      - name: Bundle install
+        run: bundle install --jobs 4 --retry 3
+
+      - name: Fastlane doctor
+        run: bundle exec fastlane doctor
+
+      - name: Fastlane CI smoke
+        run: bundle exec fastlane ci_smoke
+
+      - name: Check release secret readiness (production)
+        id: check
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          missing_ios=()
+          for key in VITE_API_BASE_URL MATCH_GIT_URL MATCH_PASSWORD APPLE_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_BASE64 IOS_APP_IDENTIFIER_PRODUCTION; do
+            if [[ -z "${!key:-}" ]]; then
+              missing_ios+=("$key")
+            fi
+          done
+
+          missing_android=()
+          for key in VITE_API_BASE_URL ANDROID_PACKAGE_NAME_PRODUCTION ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD PLAY_JSON_KEY_BASE64; do
+            if [[ -z "${!key:-}" ]]; then
+              missing_android+=("$key")
+            fi
+          done
+
+          ios_ready=true
+          android_ready=true
+          if [[ ${#missing_ios[@]} -gt 0 ]]; then
+            ios_ready=false
+            echo "::warning::Production iOS upload unavailable. Missing keys: $(IFS=', '; echo "${missing_ios[*]}")"
+          fi
+
+          if [[ ${#missing_android[@]} -gt 0 ]]; then
+            android_ready=false
+            echo "::warning::Production Android upload unavailable. Missing keys: $(IFS=', '; echo "${missing_android[*]}")"
+          fi
+
+          {
+            echo "ios_ready=$ios_ready"
+            echo "android_ready=$android_ready"
+          } >> "$GITHUB_OUTPUT"
+
+          {
+            echo "### Mobile production readiness"
+            echo "- iOS upload ready: $ios_ready"
+            echo "- Android upload ready: $android_ready"
+            echo "- Policy: production requires at least one upload path ready."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  require_upload_path:
+    name: Guard (Require Production Upload Path)
+    runs-on: ubuntu-latest
+    needs: preflight
+    if: needs.preflight.outputs.ios_ready != 'true' && needs.preflight.outputs.android_ready != 'true'
+    steps:
+      - name: Fail with explicit guidance
+        run: |
+          echo "No production upload path is ready. Configure production environment secrets first."
+          exit 1
+
+  ios_release:
+    name: iOS Production TestFlight
+    runs-on: macos-latest
+    needs: preflight
+    if: needs.preflight.outputs.ios_ready == 'true'
+    environment: production
+    env:
+      VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || secrets.VITE_API_BASE_URL }}
+      MATCH_GIT_URL: ${{ secrets.MATCH_GIT_URL }}
+      MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID || secrets.APP_STORE_CONNECT_KEY_ID || secrets.APP_STORE_CONNECT_API_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID || secrets.APP_STORE_CONNECT_ISSUER_ID || secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+      ASC_KEY_BASE64: ${{ secrets.ASC_KEY_BASE64 || secrets.APP_STORE_CONNECT_KEY_BASE64 || secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}
+      IOS_APP_IDENTIFIER_PRODUCTION: ${{ vars.IOS_APP_IDENTIFIER_PRODUCTION || secrets.IOS_APP_IDENTIFIER_PRODUCTION }}
+      IOS_DISPLAY_NAME_PRODUCTION: ${{ vars.IOS_DISPLAY_NAME_PRODUCTION || 'ARTE' }}
+      IOS_APPICON_NAME_PRODUCTION: ${{ vars.IOS_APPICON_NAME_PRODUCTION || 'AppIcon' }}
+      IOS_VERSION_NUMBER: ${{ github.ref_name }}
+      CI: "true"
+      FASTLANE_SKIP_UPDATE_CHECK: "true"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Setup Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.2"
+          bundler-cache: true
+
+      - name: Bundle install
+        run: bundle install --jobs 4 --retry 3
+
+      - name: Upload iOS production build
+        run: bundle exec fastlane ios ios_production_beta
+
+  android_release:
+    name: Android Production Internal
+    runs-on: ubuntu-latest
+    needs: preflight
+    if: needs.preflight.outputs.android_ready == 'true'
+    environment: production
+    env:
+      VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || secrets.VITE_API_BASE_URL }}
+      ANDROID_PACKAGE_NAME_PRODUCTION: ${{ vars.ANDROID_PACKAGE_NAME_PRODUCTION || secrets.ANDROID_PACKAGE_NAME_PRODUCTION }}
+      ANDROID_PLAY_TRACK_PRODUCTION: ${{ vars.ANDROID_PLAY_TRACK_PRODUCTION || 'internal' }}
+      ANDROID_VERSION_CODE: ${{ github.run_number }}
+      ANDROID_VERSION_NAME: ${{ github.ref_name }}
+      PLAY_JSON_KEY_BASE64: ${{ secrets.PLAY_JSON_KEY_BASE64 }}
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      CI: "true"
+      FASTLANE_SKIP_UPDATE_CHECK: "true"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Setup Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.2"
+          bundler-cache: true
+
+      - name: Bundle install
+        run: bundle install --jobs 4 --retry 3
+
+      - name: Upload Android production build
+        run: bundle exec fastlane android android_production_internal

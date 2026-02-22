@@ -1,0 +1,1 @@
+import{c as e,j as t}from"./index-CVIxP3kf.js";import{A as m}from"./admin-light-overrides-j5MZZUNA.js";import"./scenePan-Cmytuats.js";e.createRoot(document.getElementById("root")).render(t.jsx("div",{className:"admin-light-theme",children:t.jsx(m,{})}));

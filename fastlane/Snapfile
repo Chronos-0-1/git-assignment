@@ -1,0 +1,16 @@
+# Screenshot automation scaffold (not active yet).
+# Actual snapshot capture will be introduced in a later phase.
+
+workspace("ios/App/App.xcworkspace")
+scheme("App")
+
+languages([
+  "ko-KR",
+  "en-US"
+])
+
+devices([
+  "iPhone 15 Pro"
+])
+
+# TODO: configure launch arguments and output strategies when snapshot automation is enabled.

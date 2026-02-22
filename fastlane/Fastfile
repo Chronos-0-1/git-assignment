@@ -1,0 +1,1622 @@
+fastlane_version "2.225.0"
+
+default_platform :ios
+
+require "base64"
+require "fileutils"
+require "json"
+require "shellwords"
+
+PROJECT_ROOT = File.expand_path("..", __dir__)
+
+def require_env!(keys, context:)
+  missing = keys.select { |key| ENV[key].to_s.strip.empty? }
+  return if missing.empty?
+
+  UI.error("Missing required environment variables for #{context}:")
+  missing.each { |key| UI.error(" - #{key}") }
+  UI.error("Set the missing keys in your local shell or GitHub Environment secrets.")
+  UI.user_error!("Cannot continue #{context} without required environment variables.")
+end
+
+def ensure_env!(keys, context:)
+  require_env!(keys, context: context)
+end
+
+def safe_log(message)
+  UI.message(message.to_s)
+end
+
+def missing_env_keys(keys)
+  keys.select { |key| ENV[key].to_s.strip.empty? }
+end
+
+def env_bool(key, default:)
+  raw = ENV[key].to_s.strip.downcase
+  return default if raw.empty?
+
+  %w[1 true yes y on].include?(raw)
+end
+
+def assert_macos!
+  return if RUBY_PLATFORM.include?("darwin")
+
+  UI.user_error!("iOS build is only supported on macOS runners.")
+end
+
+def with_env_values(overrides = {})
+  previous = {}
+  overrides.each do |key, value|
+    previous[key] = ENV[key]
+    ENV[key] = value
+  end
+  yield
+ensure
+  previous.each do |key, value|
+    ENV[key] = value
+  end
+end
+
+def artifact_safe(value, fallback:)
+  raw = value.to_s.strip
+  return fallback if raw.empty?
+
+  raw.gsub(/[^0-9A-Za-z._-]/, "-")
+end
+
+def sentry_upload_configured?
+  !ENV["SENTRY_AUTH_TOKEN"].to_s.strip.empty? &&
+    !ENV["SENTRY_ORG"].to_s.strip.empty? &&
+    !ENV["SENTRY_PROJECT"].to_s.strip.empty?
+end
+
+def sentry_release_label
+  value = ENV["VITE_SENTRY_RELEASE"].to_s.strip
+  value.empty? ? nil : value
+end
+
+def sentry_base_url
+  ENV.fetch("SENTRY_URL", "https://sentry.io/").to_s.strip
+end
+
+def sentry_native_upload_strict?(target)
+  return false unless target == :production
+
+  env_bool("SENTRY_NATIVE_UPLOAD_STRICT_PRODUCTION", default: true)
+end
+
+def resolve_ios_bundle_id(target)
+  explicit = ENV["IOS_APP_IDENTIFIER"].to_s.strip
+  return explicit unless explicit.empty?
+
+  case target
+  when :staging
+    ENV["IOS_APP_IDENTIFIER_STAGING"].to_s.strip.empty? ? ENV.fetch("STAGING_IOS_BUNDLE_ID", "com.yourcompany.arte.staging") : ENV["IOS_APP_IDENTIFIER_STAGING"].to_s.strip
+  when :production
+    ENV["IOS_APP_IDENTIFIER_PRODUCTION"].to_s.strip.empty? ? ENV.fetch("PROD_IOS_BUNDLE_ID", "com.yourcompany.arte") : ENV["IOS_APP_IDENTIFIER_PRODUCTION"].to_s.strip
+  else
+    UI.user_error!("Unsupported iOS target: #{target}")
+  end
+end
+
+def resolve_ios_display_name(target)
+  explicit = ENV["APP_DISPLAY_NAME"].to_s.strip
+  return explicit unless explicit.empty?
+
+  target_specific =
+    case target
+    when :staging
+      ENV["IOS_DISPLAY_NAME_STAGING"].to_s.strip
+    when :production
+      ENV["IOS_DISPLAY_NAME_PRODUCTION"].to_s.strip
+    else
+      ""
+    end
+  return target_specific unless target_specific.empty?
+
+  target == :staging ? "ARTE Staging" : "ARTE"
+end
+
+def resolve_ios_appicon_name(target)
+  explicit = ENV["IOS_APPICON_NAME"].to_s.strip
+  return explicit unless explicit.empty?
+
+  target_specific =
+    case target
+    when :staging
+      ENV["IOS_APPICON_NAME_STAGING"].to_s.strip
+    when :production
+      ENV["IOS_APPICON_NAME_PRODUCTION"].to_s.strip
+    else
+      ""
+    end
+  return target_specific unless target_specific.empty?
+
+  target == :staging ? "AppIcon-Staging" : "AppIcon"
+end
+
+def resolve_ios_url_scheme(target)
+  explicit = ENV["APP_URL_SCHEME"].to_s.strip
+  return explicit unless explicit.empty?
+
+  target == :staging ? "arte-staging" : "arte"
+end
+
+def ensure_ios_project_present!
+  ios_dir = File.join(PROJECT_ROOT, "ios")
+  return if File.directory?(ios_dir)
+
+  UI.user_error!("iOS project folder is missing at #{ios_dir}. Run `npx cap add ios` first.")
+end
+
+def resolve_ios_workspace_and_scheme
+  env_scheme = ENV["IOS_SCHEME"].to_s.strip
+
+  scheme = env_scheme.empty? ? "App" : env_scheme
+
+  UI.message("Using iOS scheme: #{scheme}")
+  { scheme: scheme }
+end
+
+def resolve_ios_project_path
+  env_project = ENV["IOS_PROJECT"].to_s.strip
+
+  candidates = []
+  candidates << File.expand_path(env_project, PROJECT_ROOT) unless env_project.empty?
+  candidates << File.join(PROJECT_ROOT, "ios", "App", "App.xcodeproj")
+  candidates.concat(Dir[File.join(PROJECT_ROOT, "ios", "**", "*.xcodeproj")].sort)
+
+  project_path = candidates.find { |path| !path.to_s.empty? && File.directory?(path) }
+  unless project_path
+    UI.user_error!("Could not find iOS xcodeproj. Set IOS_PROJECT explicitly (e.g. ios/App/App.xcodeproj).")
+  end
+
+  UI.message("Using iOS project: #{project_path.sub("#{PROJECT_ROOT}/", "")}")
+  project_path
+end
+
+def resolve_ios_workspace_path
+  env_workspace = ENV["IOS_WORKSPACE"].to_s.strip
+  workspace_candidates = []
+  workspace_candidates << File.expand_path(env_workspace, PROJECT_ROOT) unless env_workspace.empty?
+  workspace_candidates << File.join(PROJECT_ROOT, "ios", "App", "App.xcworkspace")
+  workspace_candidates.concat(Dir[File.join(PROJECT_ROOT, "ios", "**", "*.xcworkspace")].sort)
+  workspace_candidates.find { |path| !path.to_s.empty? && File.directory?(path) }
+end
+
+def resolve_ios_xcode_target
+  workspace_path = resolve_ios_workspace_path
+  project_path = resolve_ios_project_path
+  scheme = resolve_ios_workspace_and_scheme[:scheme]
+
+  if workspace_path
+    UI.message("Using iOS workspace: #{workspace_path.sub("#{PROJECT_ROOT}/", "")}")
+    { workspace: workspace_path, scheme: scheme }
+  else
+    UI.important("No standalone .xcworkspace found. Falling back to xcodeproj build target.")
+    { project: project_path, scheme: scheme }
+  end
+end
+
+def decode_asc_api_key_content!(base64_value)
+  Base64.strict_decode64(base64_value)
+rescue ArgumentError
+  UI.user_error!("ASC_KEY_BASE64 is not valid base64.")
+end
+
+def build_asc_api_key!
+  key_id = ENV["ASC_KEY_ID"].to_s.strip
+  issuer_id = ENV["ASC_ISSUER_ID"].to_s.strip
+  key_base64 = ENV["ASC_KEY_BASE64"].to_s.strip
+
+  key_id = ENV["APP_STORE_CONNECT_API_KEY_ID"].to_s.strip if key_id.empty?
+  issuer_id = ENV["APP_STORE_CONNECT_API_ISSUER_ID"].to_s.strip if issuer_id.empty?
+  key_base64 = ENV["APP_STORE_CONNECT_API_KEY_BASE64"].to_s.strip if key_base64.empty?
+
+  decode_asc_api_key_content!(key_base64)
+
+  app_store_connect_api_key(
+    key_id: key_id,
+    issuer_id: issuer_id,
+    key_content: key_base64,
+    is_key_content_base64: true,
+    in_house: false
+  )
+end
+
+def ensure_android_project_present!(project_dir)
+  return if File.directory?(project_dir)
+
+  UI.user_error!("Android project folder is missing at #{project_dir}. Run `npx cap add android` first.")
+end
+
+def resolve_android_project!
+  project_dir_name = ENV.fetch("ANDROID_PROJECT_DIR", "android")
+  project_dir = File.expand_path(project_dir_name, PROJECT_ROOT)
+  ensure_android_project_present!(project_dir)
+
+  gradlew = File.join(project_dir, "gradlew")
+  gradle_file = [
+    File.join(project_dir, "app", "build.gradle.kts"),
+    File.join(project_dir, "app", "build.gradle"),
+  ].find { |path| File.exist?(path) }
+
+  unless File.exist?(gradlew) || gradle_file
+    UI.user_error!("Android Gradle project could not be detected in #{project_dir}. Run `npx cap add android` first.")
+  end
+
+  UI.message("Using Android project directory: #{project_dir.sub("#{PROJECT_ROOT}/", "")}")
+  UI.message("Detected Android app Gradle file: #{gradle_file.sub("#{PROJECT_ROOT}/", "")}") if gradle_file
+
+  {
+    project_dir: project_dir,
+    gradle_file: gradle_file,
+  }
+end
+
+def resolve_android_application_id(target)
+  explicit = ENV["ANDROID_PACKAGE_NAME"].to_s.strip
+  return explicit unless explicit.empty?
+
+  target_specific =
+    case target
+    when :staging
+      ENV["ANDROID_PACKAGE_NAME_STAGING"].to_s.strip
+    when :production
+      ENV["ANDROID_PACKAGE_NAME_PRODUCTION"].to_s.strip
+    else
+      UI.user_error!("Unsupported Android target: #{target}")
+    end
+  return target_specific unless target_specific.empty?
+
+  legacy_key = case target
+               when :staging then "STAGING_ANDROID_APPLICATION_ID"
+               when :production then "PROD_ANDROID_APPLICATION_ID"
+               end
+  legacy_value = ENV[legacy_key].to_s.strip
+  return legacy_value unless legacy_value.empty?
+
+  base_application_id = ENV.fetch("ANDROID_BASE_APPLICATION_ID", "com.yourcompany.arte").to_s.strip
+  target == :staging ? "#{base_application_id}.staging" : base_application_id
+end
+
+def resolve_android_flavor(target)
+  return nil if env_bool("ANDROID_DISABLE_FLAVORS", default: false)
+
+  key = target == :staging ? "ANDROID_STAGING_FLAVOR" : "ANDROID_PRODUCTION_FLAVOR"
+  raw = ENV[key].to_s.strip
+  return raw unless raw.empty?
+
+  target == :staging ? "staging" : "production"
+end
+
+def resolve_android_version_code
+  from_env = ENV["ANDROID_VERSION_CODE"].to_s.strip
+  return from_env unless from_env.empty?
+
+  from_ci = ENV["GITHUB_RUN_NUMBER"].to_s.strip
+  return from_ci unless from_ci.empty?
+
+  Time.now.utc.strftime("%Y%m%d%H")
+end
+
+def version_from_ref_name
+  raw = ENV["RELEASE_TAG"].to_s.strip
+  raw = ENV["GITHUB_REF_NAME"].to_s.strip if raw.empty?
+  raw = ENV["GITHUB_REF"].to_s.strip if raw.empty?
+  return nil if raw.empty?
+
+  name = raw.split("/").last.to_s.sub(/\Av/, "")
+  return nil unless name.match?(/\A\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?\z/)
+
+  name
+end
+
+def resolve_ios_version_number(target)
+  from_env = ENV["IOS_VERSION_NUMBER"].to_s.strip
+  return from_env unless from_env.empty?
+
+  return nil unless target == :production
+
+  version_from_ref_name
+end
+
+def resolve_android_version_name(target)
+  from_env = ENV["ANDROID_VERSION_NAME"].to_s.strip
+  return from_env unless from_env.empty?
+
+  from_tag = version_from_ref_name
+  if target == :production
+    return from_tag unless from_tag.nil?
+  elsif target == :staging
+    return "#{from_tag}-staging" unless from_tag.nil?
+  end
+
+  "1.0.0"
+end
+
+def resolve_rollout_fraction(raw, default_value:)
+  value = raw.to_s.strip
+  value = default_value if value.empty?
+  number = Float(value)
+  if number < 0.0 || number > 1.0
+    UI.user_error!("Invalid rollout value '#{value}'. Use a decimal between 0 and 1.")
+  end
+  number
+rescue ArgumentError
+  UI.user_error!("Invalid rollout value '#{value}'. Use a decimal between 0 and 1.")
+end
+
+def validate_store_metadata_for_target!(target)
+  strict = target == :production || env_bool("STORE_METADATA_REQUIRED", default: false)
+  unless strict
+    UI.message("Skipping strict metadata validation for #{target} (STORE_METADATA_REQUIRED!=1).")
+    return
+  end
+
+  Dir.chdir(PROJECT_ROOT) do
+    sh("STORE_METADATA_REQUIRED=1 npm run validate:store-metadata")
+  end
+end
+
+def prepare_android_changelog_for_version!(version_code)
+  with_env_values("ANDROID_VERSION_CODE" => version_code.to_s) do
+    Dir.chdir(PROJECT_ROOT) do
+      sh("node scripts/prepare-android-changelog.mjs")
+    end
+  end
+end
+
+def decode_base64_to_temp_file!(filename:, base64_value:, label:, base_dir: nil)
+  decoded = Base64.strict_decode64(base64_value)
+  tmp_dir = base_dir || File.join(PROJECT_ROOT, "fastlane", "tmp")
+  FileUtils.mkdir_p(tmp_dir)
+
+  path = File.join(tmp_dir, filename)
+  File.binwrite(path, decoded)
+  UI.message("Prepared temporary #{label} file at #{path.sub("#{PROJECT_ROOT}/", "")}")
+  path
+rescue ArgumentError
+  UI.user_error!("#{label} is not valid base64.")
+end
+
+def patch_android_versions!(gradle_file:, version_code:, version_name:)
+  return { patched: false, original_content: nil } if gradle_file.nil?
+  return { patched: false, original_content: nil } if version_code.to_s.strip.empty? && version_name.to_s.strip.empty?
+
+  original = File.read(gradle_file)
+  patched = original.dup
+
+  if !version_code.to_s.strip.empty?
+    updated = false
+    [
+      /versionCode\s*=\s*\d+/,
+      /versionCode\s+\d+/
+    ].each do |pattern|
+      next unless patched.match?(pattern)
+
+      patched = patched.sub(pattern) do |matched|
+        matched.include?("=") ? "versionCode = #{version_code}" : "versionCode #{version_code}"
+      end
+      updated = true
+      break
+    end
+
+    UI.important("versionCode pattern not found in #{gradle_file}. Duplicate uploads may fail.") unless updated
+  end
+
+  if !version_name.to_s.strip.empty?
+    updated = false
+    [
+      /versionName\s*=\s*["'][^"']*["']/,
+      /versionName\s+["'][^"']*["']/
+    ].each do |pattern|
+      next unless patched.match?(pattern)
+
+      patched = patched.sub(pattern) do |matched|
+        matched.include?("=") ? "versionName = \"#{version_name}\"" : "versionName \"#{version_name}\""
+      end
+      updated = true
+      break
+    end
+
+    UI.important("versionName pattern not found in #{gradle_file}.") unless updated
+  end
+
+  return { patched: false, original_content: nil } if patched == original
+
+  File.write(gradle_file, patched)
+  UI.message("Applied temporary version patch in #{gradle_file.sub("#{PROJECT_ROOT}/", "")}")
+  {
+    patched: true,
+    original_content: original,
+  }
+end
+
+def restore_file!(path:, content:)
+  return if path.to_s.strip.empty?
+  return if content.nil?
+
+  File.write(path, content)
+  UI.message("Restored #{path.sub("#{PROJECT_ROOT}/", "")}")
+end
+
+def latest_aab_path!(project_dir, flavor: nil, build_type: "Release")
+  candidates = []
+  if flavor && !flavor.to_s.strip.empty?
+    variant = "#{flavor}#{build_type}".gsub(/\s+/, "")
+    candidates = Dir[File.join(project_dir, "app", "build", "outputs", "bundle", variant, "*.aab")]
+  end
+
+  if candidates.empty?
+    candidates = Dir[File.join(project_dir, "app", "build", "outputs", "**", "*.aab")]
+  end
+
+  if candidates.empty?
+    UI.user_error!("No AAB file found under #{project_dir}/app/build/outputs. Check Gradle build logs.")
+  end
+
+  latest = candidates.max_by { |path| File.mtime(path) }
+  UI.message("Using AAB artifact: #{latest.sub("#{PROJECT_ROOT}/", "")}")
+  latest
+end
+
+def latest_android_mapping_path(project_dir)
+  candidates = Dir[File.join(project_dir, "app", "build", "outputs", "mapping", "**", "mapping.txt")]
+  return nil if candidates.empty?
+
+  candidates.max_by { |path| File.mtime(path) }
+end
+
+def maybe_upload_ios_dsym!(target:, build_root:, logs_root:)
+  status_path = File.join(logs_root, "sentry-dsym-status.txt")
+
+  unless sentry_upload_configured?
+    File.write(status_path, "skipped-missing-config\n")
+    UI.important("Skipping iOS dSYM upload: missing SENTRY_AUTH_TOKEN/SENTRY_ORG/SENTRY_PROJECT.")
+    return
+  end
+
+  dsym_candidates = (
+    Dir[File.join(build_root, "**", "*.dSYM.zip")] +
+    Dir[File.join(build_root, "**", "*.dSYM")]
+  ).uniq
+
+  if dsym_candidates.empty?
+    File.write(status_path, "skipped-no-dsym\n")
+    UI.important("Skipping iOS dSYM upload: no dSYM artifacts found in #{build_root}.")
+    return
+  end
+
+  uploaded = 0
+  dsym_candidates.each do |dsym_path|
+    sentry_debug_files_upload(
+      auth_token: ENV["SENTRY_AUTH_TOKEN"],
+      org_slug: ENV["SENTRY_ORG"],
+      project_slug: ENV["SENTRY_PROJECT"],
+      url: sentry_base_url,
+      path: [dsym_path],
+      type: "dsym",
+      include_sources: true
+    )
+    uploaded += 1
+  end
+
+  File.write(status_path, "uploaded:#{uploaded}\n")
+rescue => error
+  File.write(status_path, "failed\n")
+  if sentry_native_upload_strict?(target)
+    UI.user_error!("Sentry iOS dSYM upload failed. Check fastlane logs for details.")
+  else
+    UI.important("Sentry iOS dSYM upload failed (continuing): #{error.class}")
+  end
+end
+
+def maybe_upload_android_mapping!(target:, project_dir:, logs_root:)
+  status_path = File.join(logs_root, "sentry-mapping-status.txt")
+
+  unless sentry_upload_configured?
+    File.write(status_path, "skipped-missing-config\n")
+    UI.important("Skipping Android mapping upload: missing SENTRY_AUTH_TOKEN/SENTRY_ORG/SENTRY_PROJECT.")
+    return
+  end
+
+  mapping_path = latest_android_mapping_path(project_dir)
+  unless mapping_path
+    File.write(status_path, "skipped-no-mapping\n")
+    UI.important("Skipping Android mapping upload: mapping.txt not found.")
+    return
+  end
+
+  command = [
+    "npx", "sentry-cli",
+    "--url", sentry_base_url,
+    "upload-proguard",
+    "--org", ENV["SENTRY_ORG"],
+    "--project", ENV["SENTRY_PROJECT"],
+    mapping_path
+  ].shelljoin
+  sh(command)
+
+  File.write(status_path, "uploaded\n")
+rescue => error
+  File.write(status_path, "failed\n")
+  if sentry_native_upload_strict?(target)
+    UI.user_error!("Sentry Android mapping upload failed. Check fastlane logs for details.")
+  else
+    UI.important("Sentry Android mapping upload failed (continuing): #{error.class}")
+  end
+end
+
+def explain_supply_failure(error)
+  message = error.message.to_s
+  if message.include?("403")
+    UI.error("Play upload failed with 403. Check service account permissions and Play Console API access linkage.")
+  elsif message.include?("404") || message.include?("400")
+    UI.error("Play upload failed with 400/404. Check package_name, app existence, and internal track setup.")
+  end
+
+  UI.error("For first-time apps, Play Console may require initial manual setup before API uploads work.")
+end
+
+def install_node_dependencies
+  Dir.chdir(PROJECT_ROOT) do
+    if File.exist?("package-lock.json")
+      sh("npm ci")
+    else
+      UI.important("package-lock.json not found, running npm install instead.")
+      sh("npm install")
+    end
+  end
+end
+
+def ensure_capacitor_projects_present!
+  has_ios = File.directory?(File.join(PROJECT_ROOT, "ios"))
+  has_android = File.directory?(File.join(PROJECT_ROOT, "android"))
+
+  unless has_ios || has_android
+    UI.user_error!("Capacitor native projects are missing (ios/, android/). Run `npm run mobile:sync` after adding native platforms.")
+  end
+end
+
+def sync_capacitor_projects!
+  ensure_capacitor_projects_present!
+  UI.message("Syncing Capacitor projects (npx cap sync)...")
+  Dir.chdir(PROJECT_ROOT) { sh("npx cap sync") }
+end
+
+desc "Bootstrap doctor lane for mobile release pipeline readiness"
+lane :doctor do
+  required_files = [
+    File.join(PROJECT_ROOT, "package.json"),
+    File.join(PROJECT_ROOT, "capacitor.config.ts"),
+    File.join(PROJECT_ROOT, "fastlane", "Appfile"),
+    File.join(PROJECT_ROOT, "fastlane", "Fastfile"),
+  ]
+
+  missing_files = required_files.reject { |path| File.exist?(path) }
+  unless missing_files.empty?
+    missing_labels = missing_files.map { |path| path.sub("#{PROJECT_ROOT}/", "") }
+    UI.user_error!("Doctor failed: missing required file(s): #{missing_labels.join(', ')}")
+  end
+
+  ensure_capacitor_projects_present!
+
+  package_json_path = File.join(PROJECT_ROOT, "package.json")
+  package_json = JSON.parse(File.read(package_json_path))
+  scripts = package_json.fetch("scripts", {})
+  missing_scripts = %w[build:web mobile:sync].reject { |name| scripts.key?(name) }
+  unless missing_scripts.empty?
+    UI.user_error!("Doctor failed: package.json script(s) missing: #{missing_scripts.join(', ')}")
+  end
+
+  UI.success("Mobile doctor passed. Repository is ready for bootstrap CI checks.")
+end
+
+desc "CI-safe smoke checks for iOS prerequisites (no upload)"
+lane :ci_smoke_ios do
+  unless RUBY_PLATFORM.include?("darwin")
+    UI.important("Skipping iOS smoke: non-macOS runner.")
+    next
+  end
+
+  ensure_ios_project_present!
+  xcode_target = resolve_ios_xcode_target
+  safe_log("iOS smoke: resolved scheme #{xcode_target[:scheme]}")
+
+  shared_missing = missing_env_keys(%w[VITE_API_BASE_URL MATCH_GIT_URL MATCH_PASSWORD APPLE_TEAM_ID])
+  identifier_present = !ENV["IOS_APP_IDENTIFIER_STAGING"].to_s.strip.empty? ||
+    !ENV["IOS_APP_IDENTIFIER_PRODUCTION"].to_s.strip.empty? ||
+    !ENV["IOS_APP_IDENTIFIER"].to_s.strip.empty? ||
+    !ENV["STAGING_IOS_BUNDLE_ID"].to_s.strip.empty? ||
+    !ENV["PROD_IOS_BUNDLE_ID"].to_s.strip.empty?
+  asc_present = (
+    !ENV["ASC_KEY_ID"].to_s.strip.empty? &&
+      !ENV["ASC_ISSUER_ID"].to_s.strip.empty? &&
+      !ENV["ASC_KEY_BASE64"].to_s.strip.empty?
+  ) || (
+    !ENV["APP_STORE_CONNECT_API_KEY_ID"].to_s.strip.empty? &&
+      !ENV["APP_STORE_CONNECT_API_ISSUER_ID"].to_s.strip.empty? &&
+      !ENV["APP_STORE_CONNECT_API_KEY_BASE64"].to_s.strip.empty?
+  )
+
+  missing_groups = []
+  missing_groups << "IOS_APP_IDENTIFIER_(STAGING|PRODUCTION)" unless identifier_present
+  missing_groups << "ASC_KEY_* or APP_STORE_CONNECT_API_KEY_*" unless asc_present
+
+  if shared_missing.empty? && missing_groups.empty?
+    UI.success("iOS smoke: upload prerequisites are present.")
+  else
+    (shared_missing + missing_groups).each { |entry| UI.important("iOS smoke missing: #{entry}") }
+    UI.important("iOS smoke: upload lanes will fail fast until missing keys are configured.")
+  end
+end
+
+desc "CI-safe smoke checks for Android prerequisites (no upload)"
+lane :ci_smoke_android do
+  project = resolve_android_project!
+  gradlew = File.join(project[:project_dir], "gradlew")
+  UI.user_error!("Android smoke failed: gradlew missing at #{gradlew}") unless File.exist?(gradlew)
+
+  missing = missing_env_keys(
+    %w[
+      VITE_API_BASE_URL
+      ANDROID_KEYSTORE_BASE64
+      ANDROID_KEYSTORE_PASSWORD
+      ANDROID_KEY_ALIAS
+      ANDROID_KEY_PASSWORD
+      PLAY_JSON_KEY_BASE64
+    ]
+  )
+  package_present = !ENV["ANDROID_PACKAGE_NAME_STAGING"].to_s.strip.empty? ||
+    !ENV["ANDROID_PACKAGE_NAME_PRODUCTION"].to_s.strip.empty? ||
+    !ENV["ANDROID_PACKAGE_NAME"].to_s.strip.empty? ||
+    !ENV["STAGING_ANDROID_APPLICATION_ID"].to_s.strip.empty? ||
+    !ENV["PROD_ANDROID_APPLICATION_ID"].to_s.strip.empty?
+
+  missing << "ANDROID_PACKAGE_NAME_(STAGING|PRODUCTION)" unless package_present
+
+  if missing.empty?
+    UI.success("Android smoke: upload prerequisites are present.")
+  else
+    missing.each { |entry| UI.important("Android smoke missing: #{entry}") }
+    UI.important("Android smoke: upload lanes will fail fast until missing keys are configured.")
+  end
+end
+
+desc "Run mobile CI smoke checks (doctor + iOS/Android prerequisite checks)"
+lane :ci_smoke do
+  doctor
+  ci_smoke_android
+  ci_smoke_ios
+  UI.success("ci_smoke completed.")
+end
+
+desc "Build web assets and sync Capacitor native projects"
+lane :prepare_web do |options|
+  run_npm_ci = options.key?(:npm_ci) ? options[:npm_ci].to_s != "false" : true
+  target = options[:target].to_s.strip.downcase
+  build_script =
+    case target
+    when "staging"
+      "build:web:staging"
+    when "production"
+      "build:web:production"
+    else
+      "build:web"
+    end
+
+  install_node_dependencies if run_npm_ci
+  Dir.chdir(PROJECT_ROOT) { sh("VITE_ENABLE_ADMIN_UI=0 npm run #{build_script}") }
+  sync_capacitor_projects!
+end
+
+private_lane :prepare_release_web do |options|
+  target = options[:target]
+  api_base_url = ENV["VITE_API_BASE_URL"].to_s.strip
+
+  UI.user_error!("VITE_API_BASE_URL is required for #{target}.") if api_base_url.empty?
+
+  build_script = target.to_s == "staging" ? "build:web:staging" : "build:web:production"
+  install_node_dependencies
+  Dir.chdir(PROJECT_ROOT) do
+    sh(
+      "VITE_ENABLE_ADMIN_UI=0 " \
+      "VITE_API_BASE_URL='#{api_base_url}' " \
+      "VITE_APP_ENV='#{target}' " \
+      "npm run #{build_script}"
+    )
+  end
+  sync_capacitor_projects!
+end
+
+platform :ios do
+  private_lane :resolve_ios_release_target do |options|
+    options ||= {}
+    raw = (options[:mode] || options[:env] || options[:target] || ENV["IOS_RELEASE_ENV"] || "staging").to_s.strip.downcase
+
+    case raw
+    when "staging"
+      :staging
+    when "production"
+      :production
+    else
+      UI.user_error!("Unsupported iOS env '#{raw}'. Use 'staging' or 'production'.")
+    end
+  end
+
+  desc "Build/sync web bundle for iOS (mode: staging|production)"
+  lane :prepare_web_ios do |options|
+    assert_macos!
+    target = resolve_ios_release_target(mode: options[:mode] || options[:env] || options[:target])
+    run_npm_ci = options.key?(:npm_ci) ? options[:npm_ci].to_s != "false" : env_bool("IOS_PREPARE_RUN_NPM_CI", default: !ENV["CI"].to_s.strip.empty?)
+    install_node_dependencies if run_npm_ci
+
+    case target
+    when :staging
+      Dir.chdir(PROJECT_ROOT) { sh("npm run mobile:sync:ios:staging") }
+    when :production
+      Dir.chdir(PROJECT_ROOT) { sh("npm run mobile:sync:ios:production") }
+    else
+      UI.user_error!("Unsupported iOS mode: #{target}")
+    end
+  end
+
+  desc "Build/sync web bundle for iOS (env: staging|production)"
+  lane :ios_prepare_web do |options|
+    prepare_web_ios(mode: options[:env] || options[:target] || "staging", npm_ci: options[:npm_ci])
+  end
+
+  desc "Build/sync web bundle for staging mobile verification only (legacy alias)"
+  lane :prepare_web_staging do
+    prepare_web_ios(mode: "staging")
+  end
+
+  desc "Build/sync web bundle for production mobile verification only (legacy alias)"
+  lane :prepare_web_production do
+    prepare_web_ios(mode: "production")
+  end
+
+  desc "Build iOS app for simulator without signing (CI-safe)"
+  lane :ios_build_simulator do
+    assert_macos!
+    ensure_ios_project_present!
+    xcode_target = resolve_ios_xcode_target
+    logs_root = File.join(PROJECT_ROOT, "fastlane", "logs", "ios", "simulator")
+    derived_data = File.join(PROJECT_ROOT, "fastlane", "artifacts", "ios", "simulator-derived-data")
+    FileUtils.mkdir_p(logs_root)
+    FileUtils.mkdir_p(derived_data)
+
+    sdks_output = sh("xcodebuild -showsdks", log: false)
+    unless sdks_output.include?("iphonesimulator")
+      UI.important("Skipping simulator build: iphonesimulator SDK is not available on this runner.")
+      next
+    end
+
+    Dir.chdir(PROJECT_ROOT) do
+      begin
+        target_flag =
+          if xcode_target[:workspace]
+            "-workspace #{Shellwords.escape(xcode_target[:workspace])}"
+          else
+            "-project #{Shellwords.escape(xcode_target[:project])}"
+          end
+        sh(
+          [
+            "xcodebuild",
+            target_flag,
+            "-scheme", Shellwords.escape(xcode_target[:scheme]),
+            "-configuration", "Debug",
+            "-sdk", "iphonesimulator",
+            "-destination", Shellwords.escape("generic/platform=iOS Simulator"),
+            "-derivedDataPath", Shellwords.escape(derived_data),
+            "CODE_SIGNING_ALLOWED=NO",
+            "CODE_SIGNING_REQUIRED=NO",
+            "CODE_SIGN_IDENTITY=",
+            "build"
+          ].join(" ")
+        )
+      rescue => error
+        message = error.to_s
+        if message.include?("Unable to find a destination matching") && message.include?("iOS Simulator")
+          UI.important("Skipping simulator build: iOS Simulator destination is unavailable on this machine.")
+        else
+          raise
+        end
+      end
+    end
+  end
+
+  private_lane :ios_build_and_upload do |options|
+    assert_macos!
+    target = options[:target]
+    ensure_ios_project_present!
+
+    xcode_target = resolve_ios_xcode_target
+    ios_project = resolve_ios_project_path
+    bundle_id = resolve_ios_bundle_id(target)
+    app_display_name = resolve_ios_display_name(target)
+    app_icon_name = resolve_ios_appicon_name(target)
+    app_url_scheme = resolve_ios_url_scheme(target)
+
+    ensure_env!(
+      %w[
+        VITE_API_BASE_URL
+        APPLE_TEAM_ID
+        MATCH_GIT_URL
+        MATCH_PASSWORD
+      ],
+      context: "iOS release lane prerequisites"
+    )
+
+    if target == :staging
+      ensure_env!(%w[IOS_APP_IDENTIFIER_STAGING ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_BASE64], context: "iOS staging secrets")
+    else
+      ensure_env!(%w[IOS_APP_IDENTIFIER_PRODUCTION ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_BASE64], context: "iOS production secrets")
+    end
+
+    asc_api_key = build_asc_api_key!
+    ci_build_number = ENV["GITHUB_RUN_NUMBER"].to_s.strip
+    fallback_build_number = Time.now.utc.strftime("%Y%m%d%H%M")
+    ios_build_number = ci_build_number.empty? ? fallback_build_number : ci_build_number
+    ios_version_number = resolve_ios_version_number(target).to_s.strip
+    version_label = artifact_safe(ios_version_number, fallback: "0.0.0")
+    build_label = artifact_safe(ios_build_number, fallback: fallback_build_number)
+    project_file = File.join(ios_project, "project.pbxproj")
+    project_backup = nil
+
+    unless File.exist?(project_file)
+      UI.user_error!("iOS project file not found at #{project_file}. Cannot apply build number.")
+    end
+
+    project_backup = File.read(project_file)
+    increment_version_number(
+      xcodeproj: ios_project,
+      version_number: ios_version_number
+    ) unless ios_version_number.empty?
+    increment_build_number(
+      xcodeproj: ios_project,
+      build_number: ios_build_number
+    )
+
+    readonly =
+      if ENV["CI"].to_s.strip.empty?
+        env_bool("MATCH_READONLY", default: true)
+      else
+        true
+      end
+    skip_upload = env_bool("SKIP_UPLOAD", default: false)
+    UI.message("Running match with readonly=#{readonly} (set MATCH_READONLY=true/false to override).")
+    begin
+      match(
+        type: "appstore",
+        app_identifier: bundle_id,
+        team_id: ENV["APPLE_TEAM_ID"],
+        readonly: readonly,
+        api_key: asc_api_key,
+        git_url: ENV["MATCH_GIT_URL"],
+        clone_branch_directly: true
+      )
+
+      build_root = File.join(PROJECT_ROOT, "fastlane", "artifacts", "ios", target.to_s)
+      logs_root = File.join(PROJECT_ROOT, "fastlane", "logs", "ios", target.to_s)
+      FileUtils.mkdir_p(build_root)
+      FileUtils.mkdir_p(logs_root)
+      File.write(
+        File.join(logs_root, "release-context.txt"),
+        [
+          "target=#{target}",
+          "bundle_id=#{bundle_id}",
+          "app_display_name=#{app_display_name}",
+          "app_icon_name=#{app_icon_name}",
+          "app_url_scheme=#{app_url_scheme}",
+          "version=#{version_label}",
+          "build=#{build_label}",
+          "skip_upload=#{skip_upload}",
+          "sentry_release=#{sentry_release_label || "n/a"}",
+          "git_sha=#{ENV["GITHUB_SHA"]}",
+        ].join("\n") + "\n"
+      )
+
+      xcargs = [
+        "PRODUCT_BUNDLE_IDENTIFIER=#{Shellwords.escape(bundle_id)}",
+        "APP_DISPLAY_NAME=#{Shellwords.escape(app_display_name)}",
+        "ASSETCATALOG_COMPILER_APPICON_NAME=#{Shellwords.escape(app_icon_name)}",
+        "APP_URL_SCHEME=#{Shellwords.escape(app_url_scheme)}"
+      ].join(" ")
+
+      build_options = {
+        scheme: xcode_target[:scheme],
+        export_method: "app-store",
+        configuration: "Release",
+        clean: true,
+        output_directory: build_root,
+        output_name: "arte-#{target}-v#{version_label}-b#{build_label}.ipa",
+        buildlog_path: logs_root,
+        xcargs: xcargs,
+        silent: true
+      }
+      if xcode_target[:workspace]
+        build_options[:workspace] = xcode_target[:workspace]
+      else
+        build_options[:project] = xcode_target[:project]
+      end
+
+      ipa_path = gym(**build_options)
+
+      maybe_upload_ios_dsym!(
+        target: target,
+        build_root: build_root,
+        logs_root: logs_root
+      )
+
+      if skip_upload
+        UI.important("SKIP_UPLOAD=1 detected. iOS upload step is skipped; build artifact is ready at #{ipa_path}.")
+      else
+        pilot(
+          api_key: asc_api_key,
+          app_identifier: bundle_id,
+          ipa: ipa_path,
+          skip_waiting_for_build_processing: true,
+          distribute_external: false
+        )
+      end
+    ensure
+      restore_file!(path: project_file, content: project_backup) unless project_backup.nil?
+    end
+  end
+
+  desc "Generic iOS TestFlight lane (env: staging|production)"
+  lane :ios_testflight do |options|
+    target = resolve_ios_release_target(options)
+    skip_prepare_option = options[:skip_prepare].to_s.strip.downcase
+    skip_prepare = env_bool("IOS_SKIP_PREPARE_WEB", default: false) ||
+      %w[1 true yes y on].include?(skip_prepare_option)
+
+    prepare_web_ios(mode: target.to_s, npm_ci: options[:npm_ci]) unless skip_prepare
+    ios_build_and_upload(target: target)
+  end
+
+  desc "Staging iOS TestFlight upload lane (match + build + pilot)"
+  lane :ios_staging_beta do
+    assert_macos!
+    ensure_env!(
+      %w[
+        VITE_API_BASE_URL
+        MATCH_GIT_URL
+        MATCH_PASSWORD
+        APPLE_TEAM_ID
+        ASC_KEY_ID
+        ASC_ISSUER_ID
+        ASC_KEY_BASE64
+        IOS_APP_IDENTIFIER_STAGING
+        IOS_DISPLAY_NAME_STAGING
+        IOS_APPICON_NAME_STAGING
+      ],
+      context: "ios_staging_beta"
+    )
+    ios_testflight(env: "staging")
+  end
+
+  desc "Production iOS TestFlight upload lane (match + build + pilot)"
+  lane :ios_production_beta do
+    assert_macos!
+    ensure_env!(
+      %w[
+        VITE_API_BASE_URL
+        MATCH_GIT_URL
+        MATCH_PASSWORD
+        APPLE_TEAM_ID
+        ASC_KEY_ID
+        ASC_ISSUER_ID
+        ASC_KEY_BASE64
+        IOS_APP_IDENTIFIER_PRODUCTION
+        IOS_DISPLAY_NAME_PRODUCTION
+        IOS_APPICON_NAME_PRODUCTION
+      ],
+      context: "ios_production_beta"
+    )
+    ios_testflight(env: "production")
+  end
+
+  private_lane :ios_upload_metadata_for_target do |options|
+    target = options[:target]
+    assert_macos!
+    bundle_id = resolve_ios_bundle_id(target)
+    UI.user_error!("Missing iOS bundle identifier for #{target}.") if bundle_id.to_s.strip.empty?
+
+    validate_store_metadata_for_target!(target)
+    asc_api_key = build_asc_api_key!
+
+    deliver(
+      api_key: asc_api_key,
+      app_identifier: bundle_id,
+      skip_binary_upload: true,
+      skip_screenshots: true,
+      force: true
+    )
+  end
+
+  desc "Upload iOS App Store metadata (text-only) for staging app"
+  lane :ios_upload_metadata_staging do
+    assert_macos!
+    ensure_env!(
+      %w[
+        ASC_KEY_ID
+        ASC_ISSUER_ID
+        ASC_KEY_BASE64
+        IOS_APP_IDENTIFIER_STAGING
+      ],
+      context: "ios_upload_metadata_staging"
+    )
+    ios_upload_metadata_for_target(target: :staging)
+  end
+
+  desc "Upload iOS App Store metadata (text-only) for production app"
+  lane :ios_upload_metadata_production do
+    assert_macos!
+    ensure_env!(
+      %w[
+        ASC_KEY_ID
+        ASC_ISSUER_ID
+        ASC_KEY_BASE64
+        IOS_APP_IDENTIFIER_PRODUCTION
+      ],
+      context: "ios_upload_metadata_production"
+    )
+    with_env_values("STORE_METADATA_REQUIRED" => "1") do
+      ios_upload_metadata_for_target(target: :production)
+    end
+  end
+
+  private_lane :ios_toggle_phased_release do |options|
+    enabled = options[:enabled] == true
+    target_state = enabled ? "enabled" : "disabled"
+    assert_macos!
+
+    ensure_env!(
+      %w[
+        ASC_KEY_ID
+        ASC_ISSUER_ID
+        ASC_KEY_BASE64
+        IOS_APP_IDENTIFIER_PRODUCTION
+      ],
+      context: "ios_toggle_phased_release"
+    )
+
+    bundle_id = ENV["IOS_APP_IDENTIFIER_PRODUCTION"].to_s.strip
+    asc_api_key = build_asc_api_key!
+    automation_enabled = env_bool("IOS_PHASED_RELEASE_AUTOMATION", default: true)
+
+    unless automation_enabled
+      UI.important("IOS_PHASED_RELEASE_AUTOMATION!=true. Skipping automatic toggle.")
+      UI.important("Manual fallback: App Store Connect > App Store > Pricing and Availability > Phased Release.")
+      next
+    end
+
+    begin
+      deliver(
+        api_key: asc_api_key,
+        app_identifier: bundle_id,
+        skip_binary_upload: true,
+        skip_metadata: true,
+        skip_screenshots: true,
+        force: true,
+        phased_release: enabled
+      )
+      UI.success("Requested iOS phased release #{target_state} for #{bundle_id}.")
+    rescue => error
+      UI.important("Automatic phased release toggle is unavailable with current fastlane/app state (#{error.class}).")
+      UI.important("Manual fallback: App Store Connect > App Store > Pricing and Availability > Phased Release.")
+    end
+  end
+
+  desc "Enable iOS App Store phased release for production app"
+  lane :ios_enable_phased_release do
+    ios_toggle_phased_release(enabled: true)
+  end
+
+  desc "Disable iOS App Store phased release for production app"
+  lane :ios_disable_phased_release do
+    ios_toggle_phased_release(enabled: false)
+  end
+
+  desc "One-time local lane: initialize match certs/profiles for staging+production (readonly=false)"
+  lane :ios_match_init do
+    assert_macos!
+    UI.user_error!("ios_match_init is for local setup only and cannot run in CI.") unless ENV["CI"].to_s.strip.empty?
+
+    ensure_env!(
+      %w[
+        MATCH_GIT_URL
+        MATCH_PASSWORD
+        APPLE_TEAM_ID
+        ASC_KEY_ID
+        ASC_ISSUER_ID
+        ASC_KEY_BASE64
+        IOS_APP_IDENTIFIER_STAGING
+        IOS_APP_IDENTIFIER_PRODUCTION
+      ],
+      context: "ios_match_init"
+    )
+
+    asc_api_key = build_asc_api_key!
+    app_ids = [
+      ENV["IOS_APP_IDENTIFIER_STAGING"].to_s.strip,
+      ENV["IOS_APP_IDENTIFIER_PRODUCTION"].to_s.strip,
+    ].reject(&:empty?)
+
+    match(
+      type: "appstore",
+      app_identifier: app_ids,
+      team_id: ENV["APPLE_TEAM_ID"],
+      readonly: false,
+      api_key: asc_api_key,
+      git_url: ENV["MATCH_GIT_URL"],
+      clone_branch_directly: true
+    )
+  end
+
+  desc "Backward-compatible alias for production lane"
+  lane :ios_production_release do
+    ios_production_beta
+  end
+end
+
+platform :android do
+  private_lane :resolve_android_release_target do |options|
+    options ||= {}
+    raw = (options[:mode] || options[:env] || options[:target] || ENV["ANDROID_RELEASE_ENV"] || "staging").to_s.strip.downcase
+
+    case raw
+    when "staging"
+      :staging
+    when "production"
+      :production
+    else
+      UI.user_error!("Unsupported Android env '#{raw}'. Use 'staging' or 'production'.")
+    end
+  end
+
+  desc "Build/sync web bundle for Android (mode: staging|production)"
+  lane :prepare_web_android do |options|
+    options ||= {}
+    target = resolve_android_release_target(options)
+    run_npm_ci = options.key?(:npm_ci) ? options[:npm_ci].to_s != "false" : env_bool("ANDROID_PREPARE_RUN_NPM_CI", default: !ENV["CI"].to_s.strip.empty?)
+    install_node_dependencies if run_npm_ci
+
+    script =
+      case target
+      when :staging then "mobile:sync:android:staging"
+      when :production then "mobile:sync:android:production"
+      else
+        UI.user_error!("Unsupported Android mode: #{target}")
+      end
+
+    Dir.chdir(PROJECT_ROOT) { sh("npm run #{script}") }
+  end
+
+  desc "Build/sync web bundle for Android (env: staging|production)"
+  lane :android_prepare_web do |options|
+    prepare_web_android(mode: options[:env] || options[:target] || "staging", npm_ci: options[:npm_ci])
+  end
+
+  private_lane :android_build_and_upload do |options|
+    target = options[:target]
+    project = resolve_android_project!
+    flavor = resolve_android_flavor(target)
+    build_type = ENV.fetch("ANDROID_BUILD_TYPE", "Release")
+    version_code = resolve_android_version_code
+    version_name = resolve_android_version_name(target)
+    version_label = artifact_safe(version_name, fallback: "0.0.0")
+    build_label = artifact_safe(version_code, fallback: Time.now.utc.strftime("%Y%m%d%H"))
+    validate_only = env_bool("PLAY_VALIDATE_ONLY", default: false)
+    skip_upload = env_bool("SKIP_UPLOAD", default: false)
+    track_default =
+      if target == :production
+        ENV.fetch("ANDROID_PLAY_TRACK_PRODUCTION", "internal").to_s.strip
+      else
+        ENV.fetch("ANDROID_PLAY_TRACK_STAGING", "internal").to_s.strip
+      end
+    track_default = "internal" if track_default.empty?
+    track = ENV["ANDROID_SUPPLY_TRACK"].to_s.strip
+    track = track_default if track.empty?
+    release_status = ENV.fetch("ANDROID_RELEASE_STATUS", "completed").to_s.strip
+    artifact_root = File.join(PROJECT_ROOT, "fastlane", "artifacts", "android", target.to_s)
+    logs_root = File.join(PROJECT_ROOT, "fastlane", "logs", "android", target.to_s)
+    FileUtils.mkdir_p(artifact_root)
+    FileUtils.mkdir_p(logs_root)
+
+    required_keys = [
+      "ANDROID_PACKAGE_NAME",
+      "ANDROID_KEYSTORE_BASE64",
+      "ANDROID_KEYSTORE_PASSWORD",
+      "ANDROID_KEY_ALIAS",
+      "ANDROID_KEY_PASSWORD"
+    ]
+    required_keys << "PLAY_JSON_KEY_BASE64" unless skip_upload
+
+    require_env!(required_keys, context: "Android release lane prerequisites")
+
+    package_name = resolve_android_application_id(target)
+
+    keystore_file = nil
+    play_json_file = nil
+    previous_keystore_path = ENV["ANDROID_KEYSTORE_PATH"]
+
+    begin
+      keystore_file = decode_base64_to_temp_file!(
+        filename: "release.keystore",
+        base64_value: ENV["ANDROID_KEYSTORE_BASE64"],
+        label: "ANDROID_KEYSTORE_BASE64",
+        base_dir: File.join(project[:project_dir], "app", ".secrets")
+      )
+      unless skip_upload
+        play_json_file = decode_base64_to_temp_file!(
+          filename: "play.json",
+          base64_value: ENV["PLAY_JSON_KEY_BASE64"],
+          label: "PLAY_JSON_KEY_BASE64",
+          base_dir: File.join(project[:project_dir], "app", ".secrets")
+        )
+      end
+
+      ENV["ANDROID_KEYSTORE_PATH"] = keystore_file
+
+      gradle_options = {
+        project_dir: project[:project_dir],
+        task: "bundle",
+        build_type: build_type,
+        print_command: false,
+        properties: {
+          "versionCode" => version_code,
+          "versionName" => version_name,
+          "android.injected.signing.store.file" => keystore_file,
+          "android.injected.signing.store.password" => ENV["ANDROID_KEYSTORE_PASSWORD"],
+          "android.injected.signing.key.alias" => ENV["ANDROID_KEY_ALIAS"],
+          "android.injected.signing.key.password" => ENV["ANDROID_KEY_PASSWORD"],
+        }
+      }
+      gradle_options[:flavor] = flavor if flavor
+
+      gradle(**gradle_options)
+
+      aab_path = latest_aab_path!(
+        project[:project_dir],
+        flavor: flavor,
+        build_type: build_type
+      )
+      artifact_path = File.join(artifact_root, "arte-#{target}-v#{version_label}-b#{build_label}.aab")
+      FileUtils.cp(aab_path, artifact_path)
+      File.write(
+        File.join(logs_root, "release-context.txt"),
+        [
+          "target=#{target}",
+          "flavor=#{flavor || "none"}",
+          "build_type=#{build_type}",
+          "track=#{track}",
+          "package_name=#{package_name}",
+          "version_name=#{version_label}",
+          "version_code=#{build_label}",
+          "skip_upload=#{skip_upload}",
+          "sentry_release=#{sentry_release_label || "n/a"}",
+          "git_sha=#{ENV["GITHUB_SHA"]}",
+        ].join("\n") + "\n"
+      )
+      UI.message("Copied AAB artifact to #{artifact_path.sub("#{PROJECT_ROOT}/", "")}")
+
+      maybe_upload_android_mapping!(
+        target: target,
+        project_dir: project[:project_dir],
+        logs_root: logs_root
+      )
+
+      if skip_upload
+        UI.important("SKIP_UPLOAD=1 detected. Android upload step is skipped; build artifact is ready at #{artifact_path}.")
+      else
+        begin
+          supply(
+            track: track,
+            package_name: package_name,
+            aab: artifact_path,
+            json_key: play_json_file,
+            skip_upload_metadata: true,
+            skip_upload_images: true,
+            skip_upload_screenshots: true,
+            validate_only: validate_only,
+            release_status: release_status
+          )
+        rescue => error
+          explain_supply_failure(error)
+          raise
+        end
+      end
+    ensure
+      ENV["ANDROID_KEYSTORE_PATH"] = previous_keystore_path
+      FileUtils.rm_f(keystore_file) if keystore_file
+      FileUtils.rm_f(play_json_file) if play_json_file
+    end
+  end
+
+  desc "Build Android release AAB only (no upload)"
+  lane :android_build_aab do |options|
+    target = resolve_android_release_target(options)
+    skip_prepare_option = options[:skip_prepare].to_s.strip.downcase
+    skip_prepare = env_bool("ANDROID_SKIP_PREPARE_WEB", default: false) ||
+      %w[1 true yes y on].include?(skip_prepare_option)
+
+    android_prepare_web(env: target.to_s) unless skip_prepare
+    with_env_values("SKIP_UPLOAD" => "1") do
+      android_build_and_upload(target: target)
+    end
+  end
+
+  desc "Android Internal Track upload lane (env: staging|production)"
+  lane :android_internal do |options|
+    target = resolve_android_release_target(options)
+    skip_prepare_option = options[:skip_prepare].to_s.strip.downcase
+    skip_prepare = env_bool("ANDROID_SKIP_PREPARE_WEB", default: false) ||
+      %w[1 true yes y on].include?(skip_prepare_option)
+
+    android_prepare_web(env: target.to_s) unless skip_prepare
+    with_env_values("ANDROID_SUPPLY_TRACK" => "internal") do
+      android_build_and_upload(target: target)
+    end
+  end
+
+  desc "Android production lane (default track: production, override with ANDROID_SUPPLY_TRACK)"
+  lane :android_production do |options|
+    opts = options || {}
+    production_track = ENV["ANDROID_SUPPLY_TRACK"].to_s.strip
+    production_track = "production" if production_track.empty?
+
+    with_env_values(
+      "ANDROID_RELEASE_ENV" => "production",
+      "ANDROID_SUPPLY_TRACK" => production_track
+    ) do
+      android_internal(opts.merge(env: "production"))
+    end
+  end
+
+  desc "Android staging Internal Track upload lane (keystore + AAB + supply)"
+  lane :android_staging_internal do |options|
+    ensure_env!(
+      %w[
+        VITE_API_BASE_URL
+        ANDROID_PACKAGE_NAME_STAGING
+        ANDROID_KEYSTORE_BASE64
+        ANDROID_KEYSTORE_PASSWORD
+        ANDROID_KEY_ALIAS
+        ANDROID_KEY_PASSWORD
+        PLAY_JSON_KEY_BASE64
+      ],
+      context: "android_staging_internal"
+    )
+
+    staging_track = ENV["ANDROID_PLAY_TRACK_STAGING"].to_s.strip
+    staging_track = "internal" if staging_track.empty?
+
+    with_env_values(
+      "ANDROID_RELEASE_ENV" => "staging",
+      "ANDROID_SUPPLY_TRACK" => staging_track,
+      "ANDROID_PACKAGE_NAME" => ENV["ANDROID_PACKAGE_NAME_STAGING"],
+      "ANDROID_VERSION_CODE" => resolve_android_version_code,
+      "ANDROID_VERSION_NAME" => resolve_android_version_name(:staging)
+    ) do
+      android_internal((options || {}).merge(env: "staging"))
+    end
+  end
+
+  desc "Android production Internal Track upload lane (keystore + AAB + supply)"
+  lane :android_production_internal do |options|
+    ensure_env!(
+      %w[
+        VITE_API_BASE_URL
+        ANDROID_PACKAGE_NAME_PRODUCTION
+        ANDROID_KEYSTORE_BASE64
+        ANDROID_KEYSTORE_PASSWORD
+        ANDROID_KEY_ALIAS
+        ANDROID_KEY_PASSWORD
+        PLAY_JSON_KEY_BASE64
+      ],
+      context: "android_production_internal"
+    )
+
+    production_track = ENV["ANDROID_PLAY_TRACK_PRODUCTION"].to_s.strip
+    production_track = "internal" if production_track.empty?
+
+    with_env_values(
+      "ANDROID_RELEASE_ENV" => "production",
+      "ANDROID_SUPPLY_TRACK" => production_track,
+      "ANDROID_PACKAGE_NAME" => ENV["ANDROID_PACKAGE_NAME_PRODUCTION"],
+      "ANDROID_VERSION_CODE" => resolve_android_version_code,
+      "ANDROID_VERSION_NAME" => resolve_android_version_name(:production)
+    ) do
+      android_internal((options || {}).merge(env: "production"))
+    end
+  end
+
+  private_lane :android_upload_metadata_for_target do |options|
+    target = options[:target]
+    project = resolve_android_project!
+    package_name = resolve_android_application_id(target)
+    version_code = resolve_android_version_code
+    track_default =
+      if target == :production
+        ENV.fetch("ANDROID_PLAY_TRACK_PRODUCTION", "internal").to_s.strip
+      else
+        ENV.fetch("ANDROID_PLAY_TRACK_STAGING", "internal").to_s.strip
+      end
+    track_default = "internal" if track_default.empty?
+    track = ENV["ANDROID_SUPPLY_TRACK"].to_s.strip
+    track = track_default if track.empty?
+    release_status = ENV.fetch("ANDROID_RELEASE_STATUS", "completed").to_s.strip
+    release_status = "completed" if release_status.empty?
+    validate_only = env_bool("PLAY_VALIDATE_ONLY", default: false)
+
+    validate_store_metadata_for_target!(target)
+    prepare_android_changelog_for_version!(version_code)
+
+    play_json_file = nil
+    begin
+      play_json_file = decode_base64_to_temp_file!(
+        filename: "play-metadata.json",
+        base64_value: ENV["PLAY_JSON_KEY_BASE64"],
+        label: "PLAY_JSON_KEY_BASE64",
+        base_dir: File.join(project[:project_dir], "app", ".secrets")
+      )
+
+      supply(
+        package_name: package_name,
+        track: track,
+        json_key: play_json_file,
+        skip_upload_apk: true,
+        skip_upload_aab: true,
+        skip_upload_images: true,
+        skip_upload_screenshots: true,
+        skip_upload_metadata: false,
+        validate_only: validate_only,
+        release_status: release_status
+      )
+    ensure
+      FileUtils.rm_f(play_json_file) if play_json_file
+    end
+  end
+
+  desc "Upload Android Play metadata (text-only) for staging app"
+  lane :android_upload_metadata_staging do
+    ensure_env!(
+      %w[
+        PLAY_JSON_KEY_BASE64
+        ANDROID_PACKAGE_NAME_STAGING
+        ANDROID_VERSION_CODE
+      ],
+      context: "android_upload_metadata_staging"
+    )
+
+    with_env_values(
+      "ANDROID_RELEASE_ENV" => "staging",
+      "ANDROID_PACKAGE_NAME" => ENV["ANDROID_PACKAGE_NAME_STAGING"]
+    ) do
+      android_upload_metadata_for_target(target: :staging)
+    end
+  end
+
+  desc "Upload Android Play metadata (text-only) for production app"
+  lane :android_upload_metadata_production do
+    ensure_env!(
+      %w[
+        PLAY_JSON_KEY_BASE64
+        ANDROID_PACKAGE_NAME_PRODUCTION
+        ANDROID_VERSION_CODE
+      ],
+      context: "android_upload_metadata_production"
+    )
+
+    with_env_values(
+      "ANDROID_RELEASE_ENV" => "production",
+      "ANDROID_PACKAGE_NAME" => ENV["ANDROID_PACKAGE_NAME_PRODUCTION"],
+      "STORE_METADATA_REQUIRED" => "1"
+    ) do
+      android_upload_metadata_for_target(target: :production)
+    end
+  end
+
+  desc "Promote Android release from staging track to production with rollout fraction"
+  lane :android_promote_with_rollout_staging_to_production do
+    ensure_env!(
+      %w[
+        PLAY_JSON_KEY_BASE64
+        ANDROID_PACKAGE_NAME_PRODUCTION
+      ],
+      context: "android_promote_with_rollout_staging_to_production"
+    )
+
+    from_track = ENV.fetch("ANDROID_PROMOTE_FROM_TRACK", "internal").to_s.strip
+    to_track = ENV.fetch("ANDROID_PROMOTE_TO_TRACK", "production").to_s.strip
+    rollout = resolve_rollout_fraction(ENV["ANDROID_ROLLOUT"], default_value: "0.1")
+    release_status = ENV.fetch("ANDROID_RELEASE_STATUS", "inProgress").to_s.strip
+    release_status = "inProgress" if release_status.empty?
+    version_code = ENV["ANDROID_VERSION_CODE"].to_s.strip
+    package_name = ENV["ANDROID_PACKAGE_NAME_PRODUCTION"].to_s.strip
+    from_track = "internal" if from_track.empty?
+    to_track = "production" if to_track.empty?
+
+    project = resolve_android_project!
+    play_json_file = nil
+    begin
+      play_json_file = decode_base64_to_temp_file!(
+        filename: "play-promote.json",
+        base64_value: ENV["PLAY_JSON_KEY_BASE64"],
+        label: "PLAY_JSON_KEY_BASE64",
+        base_dir: File.join(project[:project_dir], "app", ".secrets")
+      )
+
+      options = {
+        package_name: package_name,
+        json_key: play_json_file,
+        track: from_track,
+        track_promote_to: to_track,
+        rollout: rollout,
+        release_status: release_status,
+        skip_upload_metadata: true,
+        skip_upload_images: true,
+        skip_upload_screenshots: true
+      }
+      options[:version_codes] = [version_code] unless version_code.empty?
+
+      supply(**options)
+    ensure
+      FileUtils.rm_f(play_json_file) if play_json_file
+    end
+  end
+
+  desc "Update Android production rollout fraction (without uploading new binary)"
+  lane :android_set_rollout_fraction do
+    ensure_env!(
+      %w[
+        PLAY_JSON_KEY_BASE64
+        ANDROID_PACKAGE_NAME_PRODUCTION
+      ],
+      context: "android_set_rollout_fraction"
+    )
+
+    track = ENV.fetch("ANDROID_PLAY_TRACK_PRODUCTION", "production").to_s.strip
+    track = "production" if track.empty?
+    rollout = resolve_rollout_fraction(ENV["ANDROID_ROLLOUT"], default_value: "0.5")
+    release_status = ENV.fetch("ANDROID_RELEASE_STATUS", "inProgress").to_s.strip
+    release_status = "inProgress" if release_status.empty?
+    version_code = ENV["ANDROID_VERSION_CODE"].to_s.strip
+
+    project = resolve_android_project!
+    play_json_file = nil
+    begin
+      play_json_file = decode_base64_to_temp_file!(
+        filename: "play-rollout.json",
+        base64_value: ENV["PLAY_JSON_KEY_BASE64"],
+        label: "PLAY_JSON_KEY_BASE64",
+        base_dir: File.join(project[:project_dir], "app", ".secrets")
+      )
+
+      options = {
+        package_name: ENV["ANDROID_PACKAGE_NAME_PRODUCTION"],
+        json_key: play_json_file,
+        track: track,
+        rollout: rollout,
+        release_status: release_status,
+        skip_upload_metadata: true,
+        skip_upload_images: true,
+        skip_upload_screenshots: true
+      }
+      options[:version_codes] = [version_code] unless version_code.empty?
+
+      supply(**options)
+    ensure
+      FileUtils.rm_f(play_json_file) if play_json_file
+    end
+  end
+
+  desc "Scaffold lane for future Android production track flow"
+  lane :android_production_release do
+    android_production
+  end
+end

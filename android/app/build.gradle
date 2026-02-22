@@ -1,0 +1,134 @@
+apply plugin: 'com.android.application'
+
+def envOrNull = { String key ->
+    def value = System.getenv(key)
+    if (value == null) return null
+    def trimmed = value.trim()
+    return trimmed.isEmpty() ? null : trimmed
+}
+
+def envOrDefault = { String key, String fallback ->
+    def value = envOrNull(key)
+    return value != null ? value : fallback
+}
+
+def propOrNull = { String key ->
+    if (!project.hasProperty(key)) return null
+    def value = project.property(key)?.toString()
+    if (value == null) return null
+    def trimmed = value.trim()
+    return trimmed.isEmpty() ? null : trimmed
+}
+
+def configuredBaseApplicationId = envOrDefault("ANDROID_BASE_APPLICATION_ID", "com.yourcompany.arte")
+def configuredVersionName = propOrNull("versionName") ?: envOrDefault("ANDROID_VERSION_NAME", "1.0.0")
+def configuredVersionCode = 1
+try {
+    configuredVersionCode = Integer.parseInt(propOrNull("versionCode") ?: envOrDefault("ANDROID_VERSION_CODE", "1"))
+} catch (Exception ignored) {
+    configuredVersionCode = 1
+}
+
+def releaseKeystorePath = envOrDefault("ANDROID_KEYSTORE_PATH", "release.keystore")
+def releaseStorePassword = envOrNull("ANDROID_KEYSTORE_PASSWORD")
+def releaseKeyAlias = envOrNull("ANDROID_KEY_ALIAS")
+def releaseKeyPassword = envOrNull("ANDROID_KEY_PASSWORD")
+def releaseSigningReady = releaseStorePassword != null && releaseKeyAlias != null && releaseKeyPassword != null && file(releaseKeystorePath).exists()
+def stagingAppIdSuffix = envOrDefault("ANDROID_STAGING_APP_ID_SUFFIX", ".staging")
+def productionDeepLinkScheme = envOrDefault("ANDROID_PRODUCTION_DEEPLINK_SCHEME", "arte")
+def stagingDeepLinkScheme = envOrDefault("ANDROID_STAGING_DEEPLINK_SCHEME", "arte-staging")
+def productionDeepLinkHost = envOrDefault("ANDROID_PRODUCTION_DEEPLINK_HOST", "app.arte.example")
+def stagingDeepLinkHost = envOrDefault("ANDROID_STAGING_DEEPLINK_HOST", "staging.app.arte.example")
+
+android {
+    namespace = "com.yourcompany.arte"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId configuredBaseApplicationId
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode configuredVersionCode
+        versionName configuredVersionName
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+        manifestPlaceholders = [
+            deeplinkScheme: productionDeepLinkScheme,
+            deeplinkHost: productionDeepLinkHost
+        ]
+    }
+    flavorDimensions "env"
+    productFlavors {
+        staging {
+            dimension "env"
+            applicationIdSuffix stagingAppIdSuffix
+            versionNameSuffix "-staging"
+            resValue "string", "app_name", "ARTE Staging"
+            resValue "string", "title_activity_main", "ARTE Staging"
+            manifestPlaceholders = [
+                deeplinkScheme: stagingDeepLinkScheme,
+                deeplinkHost: stagingDeepLinkHost
+            ]
+        }
+        production {
+            dimension "env"
+            resValue "string", "app_name", "ARTE"
+            resValue "string", "title_activity_main", "ARTE"
+            manifestPlaceholders = [
+                deeplinkScheme: productionDeepLinkScheme,
+                deeplinkHost: productionDeepLinkHost
+            ]
+        }
+    }
+    signingConfigs {
+        release {
+            if (releaseSigningReady) {
+                storeFile file(releaseKeystorePath)
+                storePassword releaseStorePassword
+                keyAlias releaseKeyAlias
+                keyPassword releaseKeyPassword
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (releaseSigningReady) {
+                signingConfig signingConfigs.release
+            }
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+repositories {
+    flatDir{
+        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+    implementation project(':capacitor-cordova-android-plugins')
+}
+
+apply from: 'capacitor.build.gradle'
+
+try {
+    def servicesJSON = file('google-services.json')
+    if (servicesJSON.text) {
+        apply plugin: 'com.google.gms.google-services'
+    }
+} catch(Exception e) {
+    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}

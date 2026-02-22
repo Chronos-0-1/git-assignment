@@ -1,0 +1,66 @@
+name: Cron Production
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "*/10 * * * *"
+
+jobs:
+  revenuecat_sync:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Trigger revenuecat sync cron
+        env:
+          BACKEND_BASE_URL: ${{ secrets.BACKEND_BASE_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$BACKEND_BASE_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "Missing required environment secrets: BACKEND_BASE_URL or CRON_SECRET"
+            exit 1
+          fi
+
+          curl --silent --show-error --fail-with-body \
+            -X POST "${BACKEND_BASE_URL%/}/api/ops/cron/revenuecat-sync" \
+            -H "x-cron-secret: ${CRON_SECRET}" \
+            -H "accept: application/json"
+
+  push_send:
+    runs-on: ubuntu-latest
+    environment: production
+    needs: revenuecat_sync
+    steps:
+      - name: Trigger push sender cron
+        env:
+          BACKEND_BASE_URL: ${{ secrets.BACKEND_BASE_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$BACKEND_BASE_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "Missing required environment secrets: BACKEND_BASE_URL or CRON_SECRET"
+            exit 1
+          fi
+
+          curl --silent --show-error --fail-with-body \
+            -X POST "${BACKEND_BASE_URL%/}/api/ops/cron/push-send" \
+            -H "x-cron-secret: ${CRON_SECRET}" \
+            -H "accept: application/json"
+
+  alerts:
+    runs-on: ubuntu-latest
+    environment: production
+    needs: [revenuecat_sync, push_send]
+    steps:
+      - name: Trigger alerts cron
+        env:
+          BACKEND_BASE_URL: ${{ secrets.BACKEND_BASE_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$BACKEND_BASE_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "Missing required environment secrets: BACKEND_BASE_URL or CRON_SECRET"
+            exit 1
+          fi
+
+          curl --silent --show-error --fail-with-body \
+            -X POST "${BACKEND_BASE_URL%/}/api/ops/cron/alerts" \
+            -H "x-cron-secret: ${CRON_SECRET}" \
+            -H "accept: application/json"

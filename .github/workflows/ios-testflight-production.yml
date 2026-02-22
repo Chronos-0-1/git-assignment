@@ -1,0 +1,89 @@
+name: iOS TestFlight Production
+
+on:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  ios_testflight:
+    name: iOS Production Upload (match + gym + pilot)
+    runs-on: macos-latest
+    environment: production
+    env:
+      VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || secrets.VITE_API_BASE_URL }}
+      VITE_SENTRY_ENVIRONMENT: production
+      VITE_SENTRY_RELEASE: ${{ github.ref_name }}
+      SENTRY_UPLOAD: "1"
+      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+      SENTRY_ORG: ${{ vars.SENTRY_ORG || secrets.SENTRY_ORG }}
+      SENTRY_PROJECT_WEB: ${{ vars.SENTRY_PROJECT_WEB || secrets.SENTRY_PROJECT_WEB }}
+      SENTRY_URL: ${{ vars.SENTRY_URL || secrets.SENTRY_URL }}
+      STORE_METADATA_REQUIRED: "1"
+      SCREENSHOTS_REQUIRED: "1"
+      MATCH_GIT_URL: ${{ secrets.MATCH_GIT_URL }}
+      MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_BASE64: ${{ secrets.ASC_KEY_BASE64 }}
+      IOS_APP_IDENTIFIER_PRODUCTION: ${{ vars.IOS_APP_IDENTIFIER_PRODUCTION || secrets.IOS_APP_IDENTIFIER_PRODUCTION }}
+      IOS_DISPLAY_NAME_PRODUCTION: ${{ vars.IOS_DISPLAY_NAME_PRODUCTION || 'ARTE' }}
+      IOS_APPICON_NAME_PRODUCTION: ${{ vars.IOS_APPICON_NAME_PRODUCTION || 'AppIcon' }}
+      IOS_DISPLAY_NAME_STAGING: ${{ vars.IOS_DISPLAY_NAME_STAGING || 'ARTE Staging' }}
+      IOS_APPICON_NAME_STAGING: ${{ vars.IOS_APPICON_NAME_STAGING || 'AppIcon-Staging' }}
+      CI: "true"
+      FASTLANE_SKIP_UPDATE_CHECK: "true"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Validate repository sensitive files
+        run: npm run validate:repo
+
+      - name: Validate screenshots scaffold
+        run: npm run validate:screenshots
+
+      - name: Setup Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.2"
+          bundler-cache: true
+
+      - name: Bundle install
+        run: bundle install --jobs 4 --retry 3
+
+      - name: Validate store metadata
+        run: npm run validate:store-metadata
+
+      - name: Upload to TestFlight (production)
+        run: bundle exec fastlane ios ios_production_beta
+
+      - name: Upload App Store metadata (production)
+        run: bundle exec fastlane ios ios_upload_metadata_production
+
+      - name: Report dist size
+        if: always()
+        continue-on-error: true
+        run: npm run report:dist
+
+      - name: Notify release status
+        if: always()
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          RELEASE_PLATFORM: ios
+          RELEASE_ENV: production
+          RELEASE_STATUS: ${{ job.status }}
+          RELEASE_VERSION: ${{ env.VITE_SENTRY_RELEASE }}
+          GITHUB_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node scripts/notify-release.mjs

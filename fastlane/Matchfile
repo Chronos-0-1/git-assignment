@@ -1,0 +1,15 @@
+git_url(ENV["MATCH_GIT_URL"])
+storage_mode("git")
+type("appstore")
+readonly(ENV.fetch("MATCH_READONLY", ENV["CI"] ? "true" : "false") == "true")
+team_id(ENV["APPLE_TEAM_ID"]) if ENV["APPLE_TEAM_ID"]
+
+app_ids = [
+  ENV["IOS_APP_IDENTIFIER_STAGING"],
+  ENV["IOS_APP_IDENTIFIER_PRODUCTION"],
+].map { |value| value.to_s.strip }.reject(&:empty?)
+app_identifier(app_ids) unless app_ids.empty?
+
+# Optional branch pinning if your cert repo uses dedicated branches.
+# ENV only, never hardcode secrets.
+git_branch(ENV["MATCH_GIT_BRANCH"]) if ENV["MATCH_GIT_BRANCH"]

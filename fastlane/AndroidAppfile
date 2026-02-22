@@ -1,0 +1,4 @@
+package_name(ENV["ANDROID_PACKAGE_NAME"] || ENV["STAGING_ANDROID_APPLICATION_ID"] || ENV["PROD_ANDROID_APPLICATION_ID"] || "com.yourcompany.arte")
+
+# Keep Android package name environment-driven.
+# Never hardcode credential values in this file.

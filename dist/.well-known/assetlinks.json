@@ -1,0 +1,26 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.yourcompany.arte",
+      "sha256_cert_fingerprints": [
+        "TODO_REPLACE_PLAY_APP_SIGNING_SHA256_PRODUCTION"
+      ]
+    }
+  },
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.yourcompany.arte.staging",
+      "sha256_cert_fingerprints": [
+        "TODO_REPLACE_PLAY_APP_SIGNING_SHA256_STAGING"
+      ]
+    }
+  }
+]

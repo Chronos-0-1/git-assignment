@@ -1,0 +1,225 @@
+name: Mobile Staging Release
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+concurrency:
+  group: mobile-staging-release
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    name: Preflight (Doctor + CI Smoke)
+    runs-on: ubuntu-latest
+    environment: staging
+    outputs:
+      ios_ready: ${{ steps.check.outputs.ios_ready }}
+      android_ready: ${{ steps.check.outputs.android_ready }}
+    env:
+      VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || secrets.VITE_API_BASE_URL }}
+      MATCH_GIT_URL: ${{ secrets.MATCH_GIT_URL }}
+      MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID || secrets.APP_STORE_CONNECT_KEY_ID || secrets.APP_STORE_CONNECT_API_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID || secrets.APP_STORE_CONNECT_ISSUER_ID || secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+      ASC_KEY_BASE64: ${{ secrets.ASC_KEY_BASE64 || secrets.APP_STORE_CONNECT_KEY_BASE64 || secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}
+      IOS_APP_IDENTIFIER_STAGING: ${{ vars.IOS_APP_IDENTIFIER_STAGING || secrets.IOS_APP_IDENTIFIER_STAGING }}
+      IOS_DISPLAY_NAME_STAGING: ${{ vars.IOS_DISPLAY_NAME_STAGING || 'ARTE Staging' }}
+      IOS_APPICON_NAME_STAGING: ${{ vars.IOS_APPICON_NAME_STAGING || 'AppIcon-Staging' }}
+      ANDROID_PACKAGE_NAME_STAGING: ${{ vars.ANDROID_PACKAGE_NAME_STAGING || secrets.ANDROID_PACKAGE_NAME_STAGING }}
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      PLAY_JSON_KEY_BASE64: ${{ secrets.PLAY_JSON_KEY_BASE64 }}
+      CI: "true"
+      FASTLANE_SKIP_UPDATE_CHECK: "true"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Dry-run web build + Capacitor sync (secrets optional)
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${VITE_API_BASE_URL:-}" ]]; then
+            export VITE_API_BASE_URL="https://api.invalid.local"
+            echo "::notice::VITE_API_BASE_URL not set. Using placeholder for dry-run build."
+          fi
+          npm run build:web
+          npx cap sync android
+
+      - name: Setup Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.2"
+          bundler-cache: true
+
+      - name: Bundle install
+        run: bundle install --jobs 4 --retry 3
+
+      - name: Fastlane doctor
+        run: bundle exec fastlane doctor
+
+      - name: Fastlane CI smoke
+        run: bundle exec fastlane ci_smoke
+
+      - name: Check release secret readiness (staging)
+        id: check
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          missing_ios=()
+          for key in VITE_API_BASE_URL MATCH_GIT_URL MATCH_PASSWORD APPLE_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_BASE64 IOS_APP_IDENTIFIER_STAGING; do
+            if [[ -z "${!key:-}" ]]; then
+              missing_ios+=("$key")
+            fi
+          done
+
+          missing_android=()
+          for key in VITE_API_BASE_URL ANDROID_PACKAGE_NAME_STAGING ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD PLAY_JSON_KEY_BASE64; do
+            if [[ -z "${!key:-}" ]]; then
+              missing_android+=("$key")
+            fi
+          done
+
+          ios_ready=true
+          android_ready=true
+          if [[ ${#missing_ios[@]} -gt 0 ]]; then
+            ios_ready=false
+            echo "::warning::Staging iOS upload skipped. Missing keys: $(IFS=', '; echo "${missing_ios[*]}")"
+          fi
+
+          if [[ ${#missing_android[@]} -gt 0 ]]; then
+            android_ready=false
+            echo "::warning::Staging Android upload skipped. Missing keys: $(IFS=', '; echo "${missing_android[*]}")"
+          fi
+
+          {
+            echo "ios_ready=$ios_ready"
+            echo "android_ready=$android_ready"
+          } >> "$GITHUB_OUTPUT"
+
+          {
+            echo "### Mobile staging readiness"
+            echo "- iOS upload ready: $ios_ready"
+            echo "- Android upload ready: $android_ready"
+            echo "- Policy: missing secrets => upload job skipped (doctor/ci_smoke still run)."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  ios_release:
+    name: iOS Staging TestFlight
+    runs-on: macos-latest
+    needs: preflight
+    if: needs.preflight.outputs.ios_ready == 'true'
+    environment: staging
+    env:
+      VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || secrets.VITE_API_BASE_URL }}
+      MATCH_GIT_URL: ${{ secrets.MATCH_GIT_URL }}
+      MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID || secrets.APP_STORE_CONNECT_KEY_ID || secrets.APP_STORE_CONNECT_API_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID || secrets.APP_STORE_CONNECT_ISSUER_ID || secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+      ASC_KEY_BASE64: ${{ secrets.ASC_KEY_BASE64 || secrets.APP_STORE_CONNECT_KEY_BASE64 || secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}
+      IOS_APP_IDENTIFIER_STAGING: ${{ vars.IOS_APP_IDENTIFIER_STAGING || secrets.IOS_APP_IDENTIFIER_STAGING }}
+      IOS_DISPLAY_NAME_STAGING: ${{ vars.IOS_DISPLAY_NAME_STAGING || 'ARTE Staging' }}
+      IOS_APPICON_NAME_STAGING: ${{ vars.IOS_APPICON_NAME_STAGING || 'AppIcon-Staging' }}
+      CI: "true"
+      FASTLANE_SKIP_UPDATE_CHECK: "true"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Setup Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.2"
+          bundler-cache: true
+
+      - name: Bundle install
+        run: bundle install --jobs 4 --retry 3
+
+      - name: Upload iOS staging build
+        run: bundle exec fastlane ios ios_staging_beta
+
+  android_release:
+    name: Android Staging Internal
+    runs-on: ubuntu-latest
+    needs: preflight
+    if: needs.preflight.outputs.android_ready == 'true'
+    environment: staging
+    env:
+      VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || secrets.VITE_API_BASE_URL }}
+      ANDROID_PACKAGE_NAME_STAGING: ${{ vars.ANDROID_PACKAGE_NAME_STAGING || secrets.ANDROID_PACKAGE_NAME_STAGING }}
+      ANDROID_PLAY_TRACK_STAGING: ${{ vars.ANDROID_PLAY_TRACK_STAGING || 'internal' }}
+      ANDROID_VERSION_CODE: ${{ github.run_number }}
+      PLAY_JSON_KEY_BASE64: ${{ secrets.PLAY_JSON_KEY_BASE64 }}
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      CI: "true"
+      FASTLANE_SKIP_UPDATE_CHECK: "true"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Setup Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.2"
+          bundler-cache: true
+
+      - name: Bundle install
+        run: bundle install --jobs 4 --retry 3
+
+      - name: Upload Android staging build
+        run: bundle exec fastlane android android_staging_internal
+
+  release_skipped:
+    name: Staging Upload Skipped Notice
+    runs-on: ubuntu-latest
+    needs: preflight
+    if: needs.preflight.outputs.ios_ready != 'true' && needs.preflight.outputs.android_ready != 'true'
+    steps:
+      - name: Explain skip policy
+        run: |
+          echo "No staging upload job ran because required secrets are missing."
+          echo "Doctor + ci_smoke already ran successfully in preflight."

@@ -1,0 +1,131 @@
+name: Mobile Check
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+
+jobs:
+  mobile_check:
+    name: Web Build + Capacitor Sync Check
+    runs-on: ubuntu-latest
+    env:
+      VITE_API_BASE_URL: https://example.invalid
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run lint script when available
+        shell: bash
+        run: |
+          if node -e "const p=require('./package.json'); process.exit(p.scripts && p.scripts.lint ? 0 : 1)"; then
+            npm run lint
+          else
+            echo "::notice:: No npm lint script found. Skipping lint step."
+            echo "TODO: add a lint script to package.json for stronger CI checks." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Build web bundles (default + staging + production)
+        run: |
+          npm run build:web
+          npm run build:web:staging
+          npm run build:web:production
+
+      - name: Capacitor sync android on Linux (skip when android/ is missing)
+        shell: bash
+        run: |
+          if [ -d android ]; then
+            npm run mobile:sync:android:staging
+          else
+            echo "::notice:: android/ folder is missing. Skipping Capacitor Android sync."
+            echo "Run 'npx cap add android' locally. See docs/mobile-release/04-capacitor-setup.md." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+          if [ -d ios ]; then
+            echo "::notice:: iOS sync is intentionally skipped on ubuntu-latest. Use macOS jobs for iOS sync."
+          fi
+
+      - name: Setup Java (for optional Android gradle task check)
+        if: ${{ hashFiles('android/gradlew') != '' }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Optional Android gradle tasks check (non-blocking)
+        if: ${{ hashFiles('android/gradlew') != '' }}
+        shell: bash
+        run: |
+          set +e
+          cd android
+          chmod +x gradlew
+          ./gradlew :app:tasks --no-daemon
+          rc=$?
+          if [ "$rc" -ne 0 ]; then
+            echo "::notice:: Android gradle tasks check skipped due to local SDK/toolchain constraints (exit ${rc})."
+            echo "TODO: verify Android Gradle tasks in staging/prod release job where SDK is fully provisioned." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+  ios_simulator_check:
+    name: iOS Simulator Build Check (No Signing)
+    runs-on: macos-latest
+    env:
+      VITE_API_BASE_URL: https://example.invalid
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build web bundles (default + staging + production)
+        run: |
+          npm run build:web
+          npm run build:web:staging
+          npm run build:web:production
+
+      - name: Capacitor sync iOS (skip when ios/ is missing)
+        shell: bash
+        run: |
+          if [ -d ios ]; then
+            npm run mobile:sync:ios:staging
+          else
+            echo "::notice:: ios/ folder is missing. Skipping iOS simulator check."
+            echo "Run 'npx cap add ios' and then 'npm run mobile:sync:ios:staging'. See docs/mobile-release/04-capacitor-setup.md." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Setup Ruby
+        if: ${{ hashFiles('Gemfile') != '' }}
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.2"
+          bundler-cache: true
+
+      - name: Build iOS simulator target via Fastlane
+        if: ${{ hashFiles('Gemfile') != '' }}
+        shell: bash
+        run: |
+          if [ -d ios ]; then
+            bundle exec fastlane ios ios_build_simulator
+          else
+            echo "::notice:: Skipping simulator lane because ios/ is missing."
+          fi

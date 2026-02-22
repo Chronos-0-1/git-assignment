@@ -1,0 +1,31 @@
+.DS_Store
+node_modules/
+build/
+vendor/bundle/
+.bundle/
+.env.local
+.env.mobile.local
+android/app/release.keystore
+android/app/*.keystore
+android/app/play-key.json
+android/app/.secrets/
+android/app/google-services.json
+android/.gradle/
+playwright-report/
+test-results/
+blob-report/
+
+# Fastlane artifacts
+fastlane/report.xml
+fastlane/README.md
+fastlane/Preview.html
+fastlane/screenshots
+fastlane/test_output
+fastlane/logs
+fastlane/tmp/*
+!fastlane/tmp/.gitkeep
+
+# Native build artifacts
+ios/Pods
+ios/build
+android/build

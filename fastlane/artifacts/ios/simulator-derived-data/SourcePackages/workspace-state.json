@@ -1,0 +1,214 @@
+{
+  "object" : {
+    "artifacts" : [
+      {
+        "kind" : "xcframework",
+        "packageRef" : {
+          "identity" : "capacitor-swift-pm",
+          "kind" : "remoteSourceControl",
+          "location" : "https://github.com/ionic-team/capacitor-swift-pm.git",
+          "name" : "capacitor-swift-pm"
+        },
+        "path" : "/Users/ijunseo/Downloads/Arte Codex/fastlane/artifacts/ios/simulator-derived-data/SourcePackages/artifacts/capacitor-swift-pm/Capacitor/Capacitor.xcframework",
+        "source" : {
+          "checksum" : "876ec9b674efcf06d566bebf0c01482b1e4ae1b5fbe83e43f8ffd5f2eebb4884",
+          "type" : "remote",
+          "url" : "https://github.com/ionic-team/capacitor-swift-pm/releases/download/8.1.0/Capacitor.xcframework.zip"
+        },
+        "targetName" : "Capacitor"
+      },
+      {
+        "kind" : "xcframework",
+        "packageRef" : {
+          "identity" : "capacitor-swift-pm",
+          "kind" : "remoteSourceControl",
+          "location" : "https://github.com/ionic-team/capacitor-swift-pm.git",
+          "name" : "capacitor-swift-pm"
+        },
+        "path" : "/Users/ijunseo/Downloads/Arte Codex/fastlane/artifacts/ios/simulator-derived-data/SourcePackages/artifacts/capacitor-swift-pm/Cordova/Cordova.xcframework",
+        "source" : {
+          "checksum" : "fc7edd2feb10f2952ec74ddca842492b190b5d8d01eb0162270191bb279375c0",
+          "type" : "remote",
+          "url" : "https://github.com/ionic-team/capacitor-swift-pm/releases/download/8.1.0/Cordova.xcframework.zip"
+        },
+        "targetName" : "Cordova"
+      },
+      {
+        "kind" : "xcframework",
+        "packageRef" : {
+          "identity" : "sentry-cocoa",
+          "kind" : "remoteSourceControl",
+          "location" : "https://github.com/getsentry/sentry-cocoa",
+          "name" : "Sentry"
+        },
+        "path" : "/Users/ijunseo/Downloads/Arte Codex/fastlane/artifacts/ios/simulator-derived-data/SourcePackages/artifacts/sentry-cocoa/Sentry-Dynamic-WithARM64e/Sentry-Dynamic-WithARM64e.xcframework",
+        "source" : {
+          "checksum" : "8ae29517e9fc73c5df93182df7cf192ef726c3be89cd6d7082f222430868c964",
+          "type" : "remote",
+          "url" : "https://github.com/getsentry/sentry-cocoa/releases/download/9.4.1/Sentry-Dynamic-WithARM64e.xcframework.zip"
+        },
+        "targetName" : "Sentry-Dynamic-WithARM64e"
+      },
+      {
+        "kind" : "xcframework",
+        "packageRef" : {
+          "identity" : "sentry-cocoa",
+          "kind" : "remoteSourceControl",
+          "location" : "https://github.com/getsentry/sentry-cocoa",
+          "name" : "Sentry"
+        },
+        "path" : "/Users/ijunseo/Downloads/Arte Codex/fastlane/artifacts/ios/simulator-derived-data/SourcePackages/artifacts/sentry-cocoa/Sentry-WithoutUIKitOrAppKit-WithARM64e/Sentry-WithoutUIKitOrAppKit-WithARM64e.xcframework",
+        "source" : {
+          "checksum" : "1539782ee6eec23be42c1c226e81640a8c1d98e3824caccb73ee06d9ebe565fd",
+          "type" : "remote",
+          "url" : "https://github.com/getsentry/sentry-cocoa/releases/download/9.4.1/Sentry-WithoutUIKitOrAppKit-WithARM64e.xcframework.zip"
+        },
+        "targetName" : "Sentry-WithoutUIKitOrAppKit-WithARM64e"
+      },
+      {
+        "kind" : "xcframework",
+        "packageRef" : {
+          "identity" : "sentry-cocoa",
+          "kind" : "remoteSourceControl",
+          "location" : "https://github.com/getsentry/sentry-cocoa",
+          "name" : "Sentry"
+        },
+        "path" : "/Users/ijunseo/Downloads/Arte Codex/fastlane/artifacts/ios/simulator-derived-data/SourcePackages/artifacts/sentry-cocoa/Sentry-WithoutUIKitOrAppKit/Sentry-WithoutUIKitOrAppKit.xcframework",
+        "source" : {
+          "checksum" : "0da743301299ea45fb1c5959f2526319bf9b6ed020c8bd7c5065ce15e5909ebf",
+          "type" : "remote",
+          "url" : "https://github.com/getsentry/sentry-cocoa/releases/download/9.4.1/Sentry-WithoutUIKitOrAppKit.xcframework.zip"
+        },
+        "targetName" : "Sentry-WithoutUIKitOrAppKit"
+      },
+      {
+        "kind" : "xcframework",
+        "packageRef" : {
+          "identity" : "sentry-cocoa",
+          "kind" : "remoteSourceControl",
+          "location" : "https://github.com/getsentry/sentry-cocoa",
+          "name" : "Sentry"
+        },
+        "path" : "/Users/ijunseo/Downloads/Arte Codex/fastlane/artifacts/ios/simulator-derived-data/SourcePackages/artifacts/sentry-cocoa/Sentry-Dynamic/Sentry-Dynamic.xcframework",
+        "source" : {
+          "checksum" : "74cb68d960512fa561f2e1c1e50d2f06d52aef4cb8a17ab6da09a07bc790989c",
+          "type" : "remote",
+          "url" : "https://github.com/getsentry/sentry-cocoa/releases/download/9.4.1/Sentry-Dynamic.xcframework.zip"
+        },
+        "targetName" : "Sentry-Dynamic"
+      },
+      {
+        "kind" : "xcframework",
+        "packageRef" : {
+          "identity" : "sentry-cocoa",
+          "kind" : "remoteSourceControl",
+          "location" : "https://github.com/getsentry/sentry-cocoa",
+          "name" : "Sentry"
+        },
+        "path" : "/Users/ijunseo/Downloads/Arte Codex/fastlane/artifacts/ios/simulator-derived-data/SourcePackages/artifacts/sentry-cocoa/Sentry/Sentry.xcframework",
+        "source" : {
+          "checksum" : "c8249364e3c295b569ec9858a908ec0a262e56cdfe187e7e318ef2f6a88a963b",
+          "type" : "remote",
+          "url" : "https://github.com/getsentry/sentry-cocoa/releases/download/9.4.1/Sentry.xcframework.zip"
+        },
+        "targetName" : "Sentry"
+      }
+    ],
+    "dependencies" : [
+      {
+        "basedOn" : null,
+        "packageRef" : {
+          "identity" : "browser",
+          "kind" : "fileSystem",
+          "location" : "/Users/ijunseo/Downloads/Arte Codex/node_modules/@capacitor/browser",
+          "name" : "CapacitorBrowser"
+        },
+        "state" : {
+          "name" : "fileSystem",
+          "path" : "/Users/ijunseo/Downloads/Arte Codex/node_modules/@capacitor/browser"
+        },
+        "subpath" : "browser"
+      },
+      {
+        "basedOn" : null,
+        "packageRef" : {
+          "identity" : "capacitor",
+          "kind" : "fileSystem",
+          "location" : "/Users/ijunseo/Downloads/Arte Codex/node_modules/@sentry/capacitor",
+          "name" : "SentryCapacitor"
+        },
+        "state" : {
+          "name" : "fileSystem",
+          "path" : "/Users/ijunseo/Downloads/Arte Codex/node_modules/@sentry/capacitor"
+        },
+        "subpath" : "capacitor"
+      },
+      {
+        "basedOn" : null,
+        "packageRef" : {
+          "identity" : "capacitor-swift-pm",
+          "kind" : "remoteSourceControl",
+          "location" : "https://github.com/ionic-team/capacitor-swift-pm.git",
+          "name" : "capacitor-swift-pm"
+        },
+        "state" : {
+          "checkoutState" : {
+            "revision" : "1f324fe7bdbdc8c5cc28bea48a231545a8c2e823",
+            "version" : "8.1.0"
+          },
+          "name" : "sourceControlCheckout"
+        },
+        "subpath" : "capacitor-swift-pm"
+      },
+      {
+        "basedOn" : null,
+        "packageRef" : {
+          "identity" : "capapp-spm",
+          "kind" : "fileSystem",
+          "location" : "/Users/ijunseo/Downloads/Arte Codex/ios/App/CapApp-SPM",
+          "name" : "CapApp-SPM"
+        },
+        "state" : {
+          "name" : "fileSystem",
+          "path" : "/Users/ijunseo/Downloads/Arte Codex/ios/App/CapApp-SPM"
+        },
+        "subpath" : "capapp-spm"
+      },
+      {
+        "basedOn" : null,
+        "packageRef" : {
+          "identity" : "native-purchases",
+          "kind" : "fileSystem",
+          "location" : "/Users/ijunseo/Downloads/Arte Codex/node_modules/@capgo/native-purchases",
+          "name" : "CapgoNativePurchases"
+        },
+        "state" : {
+          "name" : "fileSystem",
+          "path" : "/Users/ijunseo/Downloads/Arte Codex/node_modules/@capgo/native-purchases"
+        },
+        "subpath" : "native-purchases"
+      },
+      {
+        "basedOn" : null,
+        "packageRef" : {
+          "identity" : "sentry-cocoa",
+          "kind" : "remoteSourceControl",
+          "location" : "https://github.com/getsentry/sentry-cocoa",
+          "name" : "Sentry"
+        },
+        "state" : {
+          "checkoutState" : {
+            "revision" : "8a7ae8c0290c83fa0253c5bf8eaf88e49150b6d3",
+            "version" : "9.4.1"
+          },
+          "name" : "sourceControlCheckout"
+        },
+        "subpath" : "sentry-cocoa"
+      }
+    ],
+    "prebuilts" : [
+
+    ]
+  },
+  "version" : 7
+}

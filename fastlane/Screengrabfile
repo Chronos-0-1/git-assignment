@@ -1,0 +1,9 @@
+# Android screenshot automation scaffold (not active yet).
+# Actual screengrab execution will be introduced in a later phase.
+
+json_key_file("./android/app/.secrets/play-key.json")
+package_name(ENV["ANDROID_PACKAGE_NAME_PRODUCTION"] || "com.yourcompany.arte")
+skip_open_summary(true)
+clear_previous_screenshots(false)
+
+# TODO: configure locales/devices and wiring with instrumentation tests when automation is enabled.

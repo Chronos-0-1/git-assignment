@@ -1,0 +1,30 @@
+{
+  "applinks": {
+    "apps": [],
+    "details": [
+      {
+        "appIDs": [
+          "TODO_REPLACE_APPLE_TEAM_ID.com.yourcompany.arte",
+          "TODO_REPLACE_APPLE_TEAM_ID.com.yourcompany.arte.staging"
+        ],
+        "components": [
+          {
+            "/": "/articles/*"
+          },
+          {
+            "/": "/magazines/*"
+          },
+          {
+            "/": "/article/*"
+          },
+          {
+            "/": "/preview/*"
+          },
+          {
+            "/": "/auth/magic"
+          }
+        ]
+      }
+    ]
+  }
+}

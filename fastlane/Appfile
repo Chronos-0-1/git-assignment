@@ -1,0 +1,8 @@
+team_id(ENV["APPLE_TEAM_ID"]) if ENV["APPLE_TEAM_ID"]
+itc_team_id(ENV["APP_STORE_CONNECT_TEAM_ID"]) if ENV["APP_STORE_CONNECT_TEAM_ID"]
+apple_id(ENV["APPLE_ID"]) if ENV["APPLE_ID"]
+app_identifier(ENV["APP_IDENTIFIER"]) if ENV["APP_IDENTIFIER"]
+
+# NOTE:
+# - This file intentionally uses ENV variables only.
+# - App identifier is injected per lane (staging/production) in Fastfile.

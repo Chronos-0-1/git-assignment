@@ -1,0 +1,5 @@
+// Not connected automatically in this step.
+// Bind this file to production build configuration in Xcode in step 10.15-6.
+PRODUCT_BUNDLE_IDENTIFIER = com.yourcompany.arte
+APP_DISPLAY_NAME = ARTE
+APP_URL_SCHEME = arte

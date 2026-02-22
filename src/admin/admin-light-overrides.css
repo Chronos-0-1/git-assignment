@@ -1,0 +1,102 @@
+.admin-light-theme {
+  color-scheme: light;
+
+  --admin-bg: #f3f6fb;
+  --admin-surface-1: #ffffff;
+  --admin-surface-2: #f8fafc;
+  --admin-surface-3: #eef2f8;
+  --admin-surface-hover: #eef3fb;
+
+  --admin-border: #d7deea;
+  --admin-border-light: #cdd6e4;
+  --admin-border-focus: #2f6fed;
+
+  --admin-text: #162031;
+  --admin-text-muted: #6f7d92;
+  --admin-text-label: #2a3751;
+
+  --admin-success: #0f8f5e;
+  --admin-error: #c53a51;
+  --admin-warning: #b07600;
+  --admin-info: #2f6fed;
+
+  background: var(--admin-bg);
+}
+
+.admin-light-theme .admin-root {
+  background: var(--admin-bg);
+}
+
+.admin-light-theme .admin-login {
+  background: radial-gradient(circle at top, #ffffff 0%, #edf2f9 62%, #e7edf6 100%);
+}
+
+.admin-light-theme .admin-login-card {
+  background: #ffffff;
+  border: 1px solid var(--admin-border);
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.08);
+}
+
+.admin-light-theme .admin-header,
+.admin-light-theme .admin-sidebar {
+  background: var(--admin-surface-1);
+  box-shadow: 0 1px 0 rgba(16, 24, 40, 0.04);
+}
+
+.admin-light-theme .admin-screen,
+.admin-light-theme .admin-panel,
+.admin-light-theme .admin-card,
+.admin-light-theme .admin-table,
+.admin-light-theme .admin-phone-frame,
+.admin-light-theme .admin-editor-shell,
+.admin-light-theme .admin-editor-sidebar,
+.admin-light-theme .admin-preview-shell,
+.admin-light-theme .admin-preview-phone {
+  background: var(--admin-surface-1);
+}
+
+.admin-light-theme .admin-sidebar button.is-active {
+  background: rgba(47, 111, 237, 0.1);
+  color: var(--admin-text);
+}
+
+.admin-light-theme .admin-header-env {
+  background: rgba(47, 111, 237, 0.11);
+  color: var(--admin-info);
+}
+
+.admin-light-theme input,
+.admin-light-theme select,
+.admin-light-theme textarea {
+  background: #ffffff;
+  color: var(--admin-text);
+}
+
+.admin-light-theme .admin-btn-primary,
+.admin-light-theme .admin-button-primary {
+  background: #2f6fed;
+  border-color: #2f6fed;
+  color: #ffffff;
+}
+
+.admin-light-theme .admin-login-form button,
+.admin-light-theme .admin-login-card button {
+  background: #2f6fed !important;
+  border-color: #2f6fed !important;
+  color: #ffffff !important;
+  opacity: 1 !important;
+}
+
+.admin-light-theme .admin-login-form button:hover,
+.admin-light-theme .admin-login-card button:hover {
+  background: #245ce4 !important;
+  border-color: #245ce4 !important;
+}
+
+.admin-light-theme .admin-login-form button:disabled,
+.admin-light-theme .admin-login-card button:disabled {
+  background: #b8c8ee !important;
+  border-color: #b8c8ee !important;
+  color: #ffffff !important;
+  opacity: 0.8 !important;
+}

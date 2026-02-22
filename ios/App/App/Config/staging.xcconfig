@@ -1,0 +1,5 @@
+// Not connected automatically in this step.
+// Bind this file to staging build configuration in Xcode in step 10.15-6.
+PRODUCT_BUNDLE_IDENTIFIER = com.yourcompany.arte.staging
+APP_DISPLAY_NAME = ARTE Staging
+APP_URL_SCHEME = arte-staging

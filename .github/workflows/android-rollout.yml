@@ -1,0 +1,91 @@
+name: Android Promote and Rollout
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: "Choose promote (track promote) or set_rollout (rollout fraction update)"
+        required: true
+        type: choice
+        default: promote
+        options:
+          - promote
+          - set_rollout
+      fromTrack:
+        description: "Source track for promote (internal/closed)"
+        required: false
+        default: internal
+      toTrack:
+        description: "Target track for promote (production/closed)"
+        required: false
+        default: production
+      rollout:
+        description: "Rollout fraction (0.1, 0.5, 1.0)"
+        required: false
+        default: "0.1"
+      releaseStatus:
+        description: "Release status (inProgress/completed/halted)"
+        required: false
+        default: inProgress
+      versionCode:
+        description: "Optional specific versionCode"
+        required: false
+        default: ""
+
+jobs:
+  android_rollout:
+    name: Android promote/rollout
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      PLAY_JSON_KEY_BASE64: ${{ secrets.PLAY_JSON_KEY_BASE64 }}
+      ANDROID_PACKAGE_NAME_PRODUCTION: ${{ vars.ANDROID_PACKAGE_NAME_PRODUCTION || secrets.ANDROID_PACKAGE_NAME_PRODUCTION }}
+      ANDROID_PROMOTE_FROM_TRACK: ${{ inputs.fromTrack }}
+      ANDROID_PROMOTE_TO_TRACK: ${{ inputs.toTrack }}
+      ANDROID_PLAY_TRACK_PRODUCTION: ${{ inputs.toTrack }}
+      ANDROID_ROLLOUT: ${{ inputs.rollout }}
+      ANDROID_RELEASE_STATUS: ${{ inputs.releaseStatus }}
+      ANDROID_VERSION_CODE: ${{ inputs.versionCode }}
+      CI: "true"
+      FASTLANE_SKIP_UPDATE_CHECK: "true"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Setup Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.2"
+          bundler-cache: true
+
+      - name: Bundle install
+        run: bundle install --jobs 4 --retry 3
+
+      - name: Promote with rollout
+        if: ${{ inputs.operation == 'promote' }}
+        run: bundle exec fastlane android android_promote_with_rollout_staging_to_production
+
+      - name: Set rollout fraction
+        if: ${{ inputs.operation == 'set_rollout' }}
+        run: bundle exec fastlane android android_set_rollout_fraction
+
+      - name: Notify rollout status
+        if: always()
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          RELEASE_PLATFORM: android
+          RELEASE_ENV: production
+          RELEASE_STATUS: ${{ job.status }}
+          RELEASE_VERSION: ${{ github.ref_name || github.sha }}
+          GITHUB_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node scripts/notify-release.mjs

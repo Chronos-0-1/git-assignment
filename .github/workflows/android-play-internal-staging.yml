@@ -1,0 +1,76 @@
+name: Android Play Internal Staging
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  android_internal:
+    name: Android Staging Internal Upload (AAB + supply)
+    runs-on: ubuntu-latest
+    environment: staging
+    env:
+      VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || secrets.VITE_API_BASE_URL }}
+      VITE_SENTRY_ENVIRONMENT: staging
+      VITE_SENTRY_RELEASE: ${{ github.sha }}
+      SENTRY_UPLOAD: "1"
+      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+      SENTRY_ORG: ${{ vars.SENTRY_ORG || secrets.SENTRY_ORG }}
+      SENTRY_PROJECT_WEB: ${{ vars.SENTRY_PROJECT_WEB || secrets.SENTRY_PROJECT_WEB }}
+      SENTRY_URL: ${{ vars.SENTRY_URL || secrets.SENTRY_URL }}
+      PLAY_JSON_KEY_BASE64: ${{ secrets.PLAY_JSON_KEY_BASE64 }}
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      ANDROID_PACKAGE_NAME_STAGING: ${{ vars.ANDROID_PACKAGE_NAME_STAGING || secrets.ANDROID_PACKAGE_NAME_STAGING }}
+      ANDROID_PLAY_TRACK_STAGING: ${{ vars.ANDROID_PLAY_TRACK_STAGING || 'internal' }}
+      ANDROID_RELEASE_STATUS: ${{ vars.ANDROID_RELEASE_STATUS || 'completed' }}
+      ANDROID_VERSION_CODE: ${{ github.run_number }}
+      ANDROID_KEYSTORE_PATH: android/app/.secrets/release.keystore
+      CI: "true"
+      FASTLANE_SKIP_UPDATE_CHECK: "true"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Setup Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.2"
+          bundler-cache: true
+
+      - name: Bundle install
+        run: bundle install --jobs 4 --retry 3
+
+      - name: Upload to Play Internal (staging)
+        run: bundle exec fastlane android android_staging_internal
+
+      - name: Notify release status
+        if: always()
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          RELEASE_PLATFORM: android
+          RELEASE_ENV: staging
+          RELEASE_STATUS: ${{ job.status }}
+          RELEASE_VERSION: ${{ env.VITE_SENTRY_RELEASE }}
+          GITHUB_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node scripts/notify-release.mjs

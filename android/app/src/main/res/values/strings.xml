@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">ARTE</string>
+    <string name="title_activity_main">ARTE</string>
+    <string name="package_name">com.yourcompany.arte</string>
+    <string name="custom_url_scheme">arte</string>
+</resources>

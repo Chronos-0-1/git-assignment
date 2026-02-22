@@ -1,0 +1,42 @@
+{
+  "originHash" : "5b3aadae00059167c0f9e06fe87d46418bfc13574ad34ca9f0381988801c6699",
+  "pins" : [
+    {
+      "identity" : "capacitor-swift-pm",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/ionic-team/capacitor-swift-pm.git",
+      "state" : {
+        "revision" : "1f324fe7bdbdc8c5cc28bea48a231545a8c2e823",
+        "version" : "8.1.0"
+      }
+    },
+    {
+      "identity" : "purchases-hybrid-common",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/RevenueCat/purchases-hybrid-common.git",
+      "state" : {
+        "revision" : "bec4ca7480630274e1fdd86668bc0697871c6ce0",
+        "version" : "17.33.1"
+      }
+    },
+    {
+      "identity" : "purchases-ios-spm",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/RevenueCat/purchases-ios-spm",
+      "state" : {
+        "revision" : "eb593f3a7e977fe1a3b80d1f50ea0c90e94719cd",
+        "version" : "5.57.2"
+      }
+    },
+    {
+      "identity" : "sentry-cocoa",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/getsentry/sentry-cocoa",
+      "state" : {
+        "revision" : "8a7ae8c0290c83fa0253c5bf8eaf88e49150b6d3",
+        "version" : "9.4.1"
+      }
+    }
+  ],
+  "version" : 3
+}
