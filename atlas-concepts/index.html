@@ -1,0 +1,664 @@
+<title>Atlas 구조도 시안집</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@500;600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+KR:wght@400;500;600&display=swap">
+<style>
+:root {
+  color-scheme: light;
+  --paper: #ECEEF2;
+  --paper-2: #E1E5EB;
+  --card: #F8F9FB;
+  --ink: #10131B;
+  --ink-2: #414858;
+  --ink-3: #596172;
+  --line: #CFD5DE;
+  --accent: #2C4BD4;
+  --pin: #2C4BD4;
+  --shadow: 0 1px 0 rgba(16,19,27,0.05), 0 6px 18px -10px rgba(16,19,27,0.28);
+  /* 무대는 제품 화면이라 테마와 상관없이 늘 어둡다 */
+  --sp: #070A11;
+  --sp-2: #0A0E17;
+  --sp-ink: #E9EEF6;
+  --sp-ink-2: #A6B0C3;
+  --sp-ink-3: #7F8AA1;
+  --sp-line: rgba(150,172,214,0.14);
+  --sp-line-2: rgba(150,172,214,0.26);
+  --critical: #d03b3b;
+  --critical-ink: #F09494;
+  --font-ui: "IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --font-display: "Hahmlet", "IBM Plex Sans KR", "Apple SD Gothic Neo", serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --paper: #0B0D12; --paper-2: #151922; --card: #141821; --ink: #E7EAF0; --ink-2: #AAB1BF; --ink-3: #8B93A3;
+    --line: #262B37; --accent: #93A8FF; --pin: #4C66E6;
+    --shadow: 0 1px 0 rgba(0,0,0,0.3), 0 8px 22px -12px rgba(0,0,0,0.8);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #0B0D12; --paper-2: #151922; --card: #141821; --ink: #E7EAF0; --ink-2: #AAB1BF; --ink-3: #8B93A3;
+  --line: #262B37; --accent: #93A8FF; --pin: #4C66E6;
+  --shadow: 0 1px 0 rgba(0,0,0,0.3), 0 8px 22px -12px rgba(0,0,0,0.8);
+}
+
+html, body { height: 100%; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 14px/1.5 var(--font-ui); -webkit-font-smoothing: antialiased; }
+button { font: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.stage :focus-visible { outline-color: #9DB4FF; }
+
+.app { height: 100%; display: flex; flex-direction: column; }
+
+/* 위 막대 */
+.topbar { flex: none; display: flex; align-items: center; gap: 22px; padding: 12px 16px; min-width: 0; }
+.brand { flex: none; display: flex; align-items: center; gap: 10px; }
+.brand svg { width: 22px; height: 22px; color: var(--ink); }
+.brand-name { font: 600 19px/1 var(--font-display); letter-spacing: 0.01em; }
+.brand-sub { font-size: 13px; color: var(--ink-3); padding-top: 2px; }
+.tabs { flex: 1; min-width: 0; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; padding: 2px; }
+.tabs::-webkit-scrollbar { display: none; }
+.tab { flex: none; display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 13px; border: 1px solid transparent; border-radius: 10px; background: none; color: var(--ink-2); font-weight: 500; font-size: 13.5px; cursor: pointer; }
+.tab svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+.tab-key { font: 500 11px var(--font-mono); color: var(--ink-3); }
+.tab:hover { background: var(--paper-2); color: var(--ink); }
+.tab[aria-selected="true"] { background: var(--card); border-color: var(--line); color: var(--ink); box-shadow: var(--shadow); }
+.tab[aria-selected="true"] .tab-key { color: var(--accent); }
+.tab-compare { margin-left: auto; }
+
+/* 본문 */
+.main { flex: 1; min-height: 0; display: grid; grid-template-columns: 292px minmax(0, 1fr); gap: 18px; padding: 0 16px 16px; }
+.main[hidden] { display: none; }
+
+/* 시안 노트 */
+.notes { min-height: 0; overflow: auto; padding: 4px 6px 16px 2px; scrollbar-width: thin; }
+.notes article[hidden] { display: none; }
+.notes-key { margin: 6px 0 2px; font: 600 12.5px var(--font-ui); color: var(--accent); letter-spacing: 0.02em; }
+.notes-title { margin: 0 0 12px; font: 600 36px/1.1 var(--font-display); letter-spacing: -0.01em; }
+.notes-lede { margin: 0 0 6px; font-size: 15px; line-height: 1.62; color: var(--ink); text-wrap: pretty; }
+.notes h3 { margin: 20px 0 7px; font-size: 12.5px; font-weight: 600; color: var(--ink-3); letter-spacing: 0.02em; }
+.notes ul { margin: 0; padding-left: 17px; display: grid; gap: 7px; color: var(--ink-2); font-size: 13.5px; line-height: 1.55; }
+.notes p { margin: 0; color: var(--ink-2); font-size: 13.5px; line-height: 1.6; }
+.notes ul.how { list-style: none; padding: 0; gap: 6px; }
+.how li { display: grid; grid-template-columns: 104px 1fr; gap: 10px; }
+.how b { font-weight: 500; color: var(--ink); }
+
+/* 무대 */
+.stage { position: relative; min-width: 0; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 300px; background: var(--sp); color: var(--sp-ink); border-radius: 16px; overflow: hidden; box-shadow: 0 0 0 1px rgba(0,0,0,0.22), 0 22px 50px -28px rgba(7,10,17,0.7); }
+.viz { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: radial-gradient(120% 90% at 50% 52%, #0C121E 0%, var(--sp) 64%); }
+.viz::before, .viz::after { content: ""; position: absolute; left: 0; right: 0; z-index: 2; pointer-events: none; }
+.viz::before { top: 0; height: 132px; background: linear-gradient(rgba(7,10,17,0.9), rgba(7,10,17,0.55) 55%, rgba(7,10,17,0)); }
+.viz::after { bottom: 0; height: 110px; background: linear-gradient(rgba(7,10,17,0), rgba(7,10,17,0.6) 50%, rgba(7,10,17,0.88)); }
+.viz-layer { position: absolute; inset: 0; animation: fade-in 320ms ease-out; }
+@keyframes fade-in { from { opacity: 0.2; } to { opacity: 1; } }
+.viz-canvas { position: absolute; inset: 0; display: block; touch-action: none; }
+
+.viz-head { position: absolute; left: 20px; top: 16px; right: 290px; z-index: 3; pointer-events: none; }
+.crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 0; pointer-events: auto; width: fit-content; max-width: 100%; }
+.crumb { padding: 3px 6px; border: 0; border-radius: 6px; background: none; color: var(--sp-ink-2); font-size: 13px; font-weight: 500; cursor: pointer; }
+.crumb:first-child { margin-left: -6px; }
+.crumb:hover { color: var(--sp-ink); background: rgba(255,255,255,0.06); }
+.crumb[aria-current="true"] { color: var(--sp-ink); font-weight: 600; font-size: 17px; }
+.crumb-sep { color: var(--sp-ink-3); font-size: 12px; }
+.focus-stats { margin: 4px 0 0; display: flex; flex-wrap: wrap; gap: 3px 14px; font-size: 12px; color: var(--sp-ink-3); }
+.fs b { margin-left: 5px; font: 500 12.5px var(--font-mono); color: var(--sp-ink); font-variant-numeric: tabular-nums; }
+.fs-blk b { color: var(--critical-ink); }
+
+.lens { position: absolute; right: 16px; top: 14px; z-index: 4; display: flex; align-items: center; gap: 2px; padding: 3px; background: rgba(13,18,29,0.82); border: 1px solid var(--sp-line); border-radius: 11px; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.lens-label { padding: 0 6px 0 9px; font-size: 11.5px; color: var(--sp-ink-3); }
+.lens button { height: 32px; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: var(--sp-ink-2); font-size: 12.5px; font-weight: 500; cursor: pointer; }
+.lens button:hover { color: var(--sp-ink); }
+.lens button[aria-pressed="true"] { background: rgba(233,238,246,0.13); color: #FFFFFF; }
+
+.legend { position: absolute; left: 20px; bottom: 16px; z-index: 3; display: grid; gap: 6px; max-width: 320px; font-size: 11.5px; color: var(--sp-ink-2); pointer-events: none; }
+.lg-row { display: flex; align-items: center; gap: 8px; }
+.lg-sw { position: relative; width: 14px; height: 14px; flex: none; }
+.lg-dot::before { content: ""; position: absolute; inset: 3.5px; border-radius: 50%; background: var(--c, #A3AFC4); }
+.lg-ring::before { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 1px solid rgba(205,216,234,0.55); }
+.lg-ring::after { content: ""; position: absolute; inset: 4px; border-radius: 50%; border: 1px solid rgba(205,216,234,0.8); }
+.lg-line::before { content: ""; position: absolute; left: 0; right: 0; top: 6.5px; height: 1.2px; background: rgba(170,190,225,0.6); }
+.lg-circle::before { content: ""; position: absolute; inset: 1px; border-radius: 50%; border: 1px solid rgba(190,205,235,0.55); background: rgba(110,130,170,0.12); }
+.lg-cell::before { content: ""; position: absolute; inset: 1px; clip-path: polygon(20% 0, 100% 10%, 90% 100%, 0 80%); background: rgba(190,205,235,0.5); }
+.lg-star::before { content: ""; position: absolute; inset: 2px; border-radius: 50%; background: radial-gradient(circle, #fff 0 22%, rgba(190,210,255,0.35) 40%, transparent 70%); }
+.lg-card::before { content: ""; position: absolute; inset: 2px 0; border-radius: 3px; border: 1px solid rgba(190,205,235,0.6); }
+.lg-arc::before { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 3px solid rgba(160,178,210,0.55); clip-path: polygon(50% 50%, 0 0, 100% 0); }
+.lg-title { color: var(--sp-ink-2); }
+.lg-steps { display: flex; gap: 9px; }
+.lg-step { display: inline-flex; align-items: center; gap: 4px; font: 11px var(--font-mono); color: var(--sp-ink-3); }
+.lg-step i { display: block; width: 9px; height: 9px; border-radius: 50%; }
+.lg-ramp { width: 190px; height: 8px; border-radius: 4px; }
+.lg-ticks { position: relative; width: 190px; height: 14px; font: 10.5px var(--font-mono); color: var(--sp-ink-3); }
+.lg-ticks span { position: absolute; top: 0; white-space: nowrap; }
+
+.hint { position: absolute; right: 16px; bottom: 14px; z-index: 3; max-width: 44%; margin: 0; text-align: right; font-size: 11.5px; line-height: 1.5; color: var(--sp-ink-3); pointer-events: none; }
+
+.tip { position: absolute; left: 0; top: 0; z-index: 6; min-width: 150px; max-width: 270px; padding: 10px 12px; background: rgba(15,20,32,0.97); border: 1px solid var(--sp-line-2); border-radius: 10px; box-shadow: 0 14px 30px -12px rgba(0,0,0,0.8); font-size: 12px; line-height: 1.45; color: var(--sp-ink-2); pointer-events: none; }
+.tip-title { display: flex; align-items: baseline; gap: 6px; color: var(--sp-ink); }
+.tip-title b { font-size: 13.5px; font-weight: 600; }
+.tip-kind { font-size: 11px; color: var(--sp-ink-3); }
+.tip-sub { margin-top: 2px; }
+.tip-task { margin-top: 6px; color: var(--sp-ink); }
+.tip-more { color: var(--sp-ink-3); }
+.tip-meta { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 3px 10px; font: 11.5px var(--font-mono); color: var(--sp-ink-3); }
+.blk { display: inline-flex; align-items: center; gap: 4px; color: var(--critical-ink); font: 500 11.5px var(--font-mono); white-space: nowrap; }
+.blk svg { flex: none; }
+
+/* 오른쪽 패널 */
+.inspector { min-height: 0; overflow: auto; background: var(--sp-2); border-left: 1px solid var(--sp-line); scrollbar-width: thin; scrollbar-color: #283043 transparent; }
+.ins { padding: 20px 18px 28px; }
+.ins-kind { margin: 0; font: 500 11.5px/1.2 var(--font-ui); letter-spacing: 0.02em; color: var(--sp-ink-3); }
+.ins-name { margin: 7px 0 10px; font-size: 21px; font-weight: 600; line-height: 1.25; color: var(--sp-ink); text-wrap: balance; }
+.ins-where { display: inline; padding: 0; border: 0; background: none; color: var(--sp-ink-2); font-size: 12.5px; text-align: left; cursor: pointer; text-decoration: underline; text-decoration-color: rgba(166,176,195,0.4); text-underline-offset: 3px; }
+.ins-where:hover { color: var(--sp-ink); }
+.ins-note { margin: 8px 0 0; font-size: 12.5px; color: var(--sp-ink-3); }
+.ins-head { display: flex; align-items: center; gap: 10px; width: calc(100% + 16px); margin: 0 -8px; padding: 6px 8px; border: 0; border-radius: 9px; background: none; color: var(--sp-ink); text-align: left; cursor: pointer; }
+.ins-head:hover { background: rgba(255,255,255,0.05); }
+.ins-head-name { font-size: 13.5px; font-weight: 500; }
+.ins-head-title { font-size: 12px; color: var(--sp-ink-3); }
+.avatar { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: #161D2B; box-shadow: inset 0 0 0 1.5px var(--ring, #A3AFC4); color: #DCE3EF; font-size: 10.5px; font-weight: 500; letter-spacing: -0.03em; }
+.ins-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 14px 0 4px; padding: 13px 0; border-top: 1px solid var(--sp-line); border-bottom: 1px solid var(--sp-line); }
+.ins-stats-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.stat b { display: block; font-size: 18px; font-weight: 500; line-height: 1.25; color: var(--sp-ink); }
+.stat span { font-size: 11.5px; color: var(--sp-ink-3); }
+.stat.is-blk b { color: var(--critical-ink); }
+.ins-h { margin: 18px 0 6px; font-size: 12px; font-weight: 500; color: var(--sp-ink-2); }
+.ins-rows, .ins-people { display: grid; gap: 1px; }
+.ins-row { display: grid; grid-template-columns: minmax(0, 1fr) 54px 40px 34px; align-items: center; gap: 10px; width: calc(100% + 16px); margin: 0 -8px; padding: 7px 8px; border: 0; border-radius: 8px; background: none; color: var(--sp-ink); font-size: 13px; text-align: left; cursor: pointer; }
+.ins-row:hover, .ins-person:hover { background: rgba(255,255,255,0.055); }
+.ins-bar { height: 4px; border-radius: 2px; background: rgba(150,172,214,0.12); overflow: hidden; }
+.ins-bar i { display: block; height: 100%; border-radius: 2px; background: #8D9BB5; }
+.ins-row-val { font: 12px var(--font-mono); color: var(--sp-ink-2); text-align: right; font-variant-numeric: tabular-nums; }
+.ins-row-blk { display: flex; justify-content: flex-end; }
+.ins-foot { margin: 10px 0 0; font-size: 11px; color: var(--sp-ink-3); }
+.ins-person { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 10px; width: calc(100% + 16px); margin: 0 -8px; padding: 6px 8px; border: 0; border-radius: 8px; background: none; color: var(--sp-ink); text-align: left; cursor: pointer; }
+.ins-person.is-current { background: rgba(255,255,255,0.08); }
+.ins-person-text { display: grid; min-width: 0; }
+.ins-person-name { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.badge { padding: 0 5px; border-radius: 4px; background: rgba(233,238,246,0.1); color: var(--sp-ink-2); font-size: 10.5px; line-height: 17px; }
+.ins-person-task { font-size: 11.5px; line-height: 1.4; color: var(--sp-ink-3); }
+.ins-person-right { display: flex; align-items: center; gap: 8px; font: 12px var(--font-mono); color: var(--sp-ink-2); }
+.ins-tasks { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.ins-tasks li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 8px; background: rgba(255,255,255,0.035); font-size: 13px; }
+.ins-tasks li.is-blk { background: rgba(208,59,59,0.10); box-shadow: inset 0 0 0 1px rgba(208,59,59,0.32); }
+.ins-empty { color: var(--sp-ink-3); }
+
+/* D안 카드 (HTML) */
+.oc-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.oc-links { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.oc-card { position: absolute; left: 0; top: 0; box-sizing: border-box; border-radius: 12px; background: #0F1522; border: 1px solid rgba(150,172,214,0.18); color: var(--sp-ink); box-shadow: 0 10px 24px -18px rgba(0,0,0,0.9); transition: border-color 160ms, background 160ms, opacity 200ms; }
+.oc-card.is-sel { border-color: rgba(233,238,246,0.85); background: #131B2B; box-shadow: 0 0 0 1px rgba(233,238,246,0.35), 0 12px 28px -16px rgba(0,0,0,0.9); }
+.oc-card.is-dim { opacity: 0.42; }
+.oc-card.is-hot { border-color: rgba(233,238,246,0.5); }
+.oc-hit { position: absolute; inset: 0; border: 0; border-radius: 12px; background: none; cursor: pointer; }
+.oc-body { position: relative; padding: 12px 14px 12px; pointer-events: none; }
+.oc-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.oc-kind { font: 500 11px var(--font-ui); color: var(--sp-ink-3); }
+.oc-name { margin: 2px 0 8px; font-size: 15px; font-weight: 600; line-height: 1.3; }
+.oc-lead { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--sp-ink-2); }
+.oc-lead .avatar { width: 22px; height: 22px; font-size: 9.5px; }
+.oc-meta { display: flex; align-items: center; gap: 12px; margin-top: 10px; font: 11.5px var(--font-mono); color: var(--sp-ink-3); }
+.oc-meta b { font-weight: 500; color: var(--sp-ink); }
+.oc-meter { position: relative; height: 3px; margin-top: 10px; border-radius: 2px; background: rgba(150,172,214,0.12); overflow: hidden; }
+.oc-meter i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; }
+.oc-toggle { position: absolute; right: -15px; top: 50%; z-index: 2; width: 30px; height: 30px; margin-top: -15px; display: grid; place-items: center; border: 1px solid rgba(150,172,214,0.3); border-radius: 50%; background: #0B101B; color: var(--sp-ink-2); font: 500 11px var(--font-mono); cursor: pointer; }
+.oc-toggle:hover { color: #fff; border-color: rgba(233,238,246,0.7); }
+.oc-toggle[aria-expanded="true"] { background: #1A2233; color: #fff; }
+.oc-members { margin: 12px -6px 0; padding-top: 8px; border-top: 1px solid rgba(150,172,214,0.12); display: grid; gap: 1px; pointer-events: auto; }
+.oc-member { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; align-items: center; gap: 9px; padding: 4px 6px; border: 0; border-radius: 7px; background: none; color: var(--sp-ink); text-align: left; cursor: pointer; }
+.oc-member:hover { background: rgba(255,255,255,0.06); }
+.oc-member.is-sel { background: rgba(255,255,255,0.1); }
+.oc-member .avatar { width: 26px; height: 26px; font-size: 10px; }
+.oc-member-name { display: flex; align-items: center; gap: 6px; font-size: 12.5px; }
+.oc-member-task { font-size: 11px; line-height: 1.35; color: var(--sp-ink-3); }
+.oc-member-right { display: flex; align-items: center; gap: 6px; font: 11.5px var(--font-mono); color: var(--sp-ink-2); }
+.oc-member.is-dim { opacity: 0.4; }
+.oc-tools { position: absolute; right: 16px; bottom: 44px; z-index: 4; display: flex; gap: 6px; }
+.oc-tools button { height: 32px; padding: 0 12px; border: 1px solid var(--sp-line-2); border-radius: 8px; background: rgba(13,18,29,0.85); color: var(--sp-ink-2); font-size: 12px; cursor: pointer; }
+.oc-tools button:hover { color: #fff; }
+
+/* 진단 · 비교 */
+.compare { flex: 1; min-height: 0; overflow: auto; padding: 8px 16px 56px; }
+.compare[hidden] { display: none; }
+.cmp { max-width: 1120px; margin: 0 auto; }
+.cmp h1 { margin: 18px 0 10px; font: 600 34px/1.15 var(--font-display); letter-spacing: -0.01em; text-wrap: balance; }
+.cmp h2 { margin: 56px 0 14px; font: 600 24px/1.2 var(--font-display); text-wrap: balance; }
+.cmp .lede { max-width: 66ch; margin: 0 0 22px; font-size: 15.5px; line-height: 1.65; color: var(--ink-2); }
+.shot { position: relative; margin: 0; border-radius: 14px; overflow: hidden; background: #000; box-shadow: var(--shadow); }
+.shot img { display: block; width: 100%; height: auto; }
+.pin { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; display: grid; place-items: center; border-radius: 50%; background: var(--pin); color: #fff; font: 600 12px var(--font-mono); box-shadow: 0 0 0 3px rgba(255,255,255,0.92), 0 4px 12px rgba(0,0,0,0.5); }
+.shot figcaption { position: absolute; right: 10px; bottom: 8px; padding: 2px 8px; border-radius: 6px; background: rgba(0,0,0,0.6); color: #cfd6e2; font-size: 11px; }
+.issues { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 32px; margin: 24px 0 0; padding: 0; list-style: none; }
+.issue { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 12px; }
+.issue .pin { position: static; margin: 1px 0 0; box-shadow: none; }
+.issue h3 { margin: 0 0 3px; font-size: 15px; font-weight: 600; }
+.issue p { margin: 0; color: var(--ink-2); font-size: 13.5px; line-height: 1.6; }
+.principles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.principles li { padding: 16px 16px 18px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); }
+.principles b { display: block; margin-bottom: 6px; font-size: 14.5px; }
+.principles span { color: var(--ink-2); font-size: 13px; line-height: 1.55; }
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.matrix { width: 100%; min-width: 820px; border-collapse: collapse; font-size: 13px; }
+.matrix th, .matrix td { padding: 11px 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+.matrix tr:last-child td, .matrix tr:last-child th { border-bottom: 0; }
+.matrix thead th { font-size: 12px; font-weight: 600; color: var(--ink-3); white-space: nowrap; }
+.matrix thead th small { display: block; font: 500 11px var(--font-mono); color: var(--accent); }
+.matrix tbody th { font-weight: 500; color: var(--ink); white-space: nowrap; }
+.matrix td { color: var(--ink-2); white-space: nowrap; }
+.matrix .col-now { background: rgba(127,127,127,0.06); }
+.meter { display: inline-flex; gap: 2px; margin-right: 7px; vertical-align: 1px; }
+.meter i { width: 5px; height: 10px; border-radius: 1.5px; background: var(--line); }
+td[data-r="1"] .meter i:nth-child(-n+1), td[data-r="2"] .meter i:nth-child(-n+2), td[data-r="3"] .meter i:nth-child(-n+3) { background: var(--ink-2); }
+.pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.pick > div { padding: 18px 18px 20px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); }
+.pick .pick-main { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.pick small { display: block; margin-bottom: 6px; font: 600 12px var(--font-ui); color: var(--accent); }
+.pick b { display: block; margin-bottom: 6px; font-size: 16px; }
+.pick p { margin: 0; color: var(--ink-2); font-size: 13.5px; line-height: 1.6; }
+.pick button { margin-top: 12px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); color: var(--ink); font-size: 12.5px; cursor: pointer; }
+.pick button:hover { border-color: var(--ink-3); }
+.memo { display: grid; gap: 8px; margin: 0; padding-left: 18px; max-width: 80ch; color: var(--ink-2); font-size: 13.5px; line-height: 1.6; }
+.memo b { color: var(--ink); font-weight: 500; }
+
+/* 좁은 화면 */
+@media (max-width: 1180px) {
+  .app { height: auto; min-height: 100%; }
+  .main { display: flex; flex-direction: column; }
+  .stage { order: 1; height: min(84vh, 780px); min-height: 540px; }
+  .notes { order: 2; overflow: visible; max-width: 72ch; padding: 6px 2px 8px; }
+}
+@media (max-width: 760px) {
+  .topbar { flex-wrap: wrap; gap: 8px 12px; }
+  .brand-sub { display: none; }
+  .tabs { order: 2; flex-basis: 100%; }
+  .tab-compare { margin-left: 0; }
+  .stage { height: auto; min-height: 0; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; }
+  .viz { height: min(74vh, 580px); min-height: 440px; }
+  .inspector { max-height: 440px; border-left: 0; border-top: 1px solid var(--sp-line); }
+  .lens { left: 12px; right: auto; top: 12px; }
+  .viz-head { left: 14px; right: 14px; top: 60px; }
+  .hint { display: none; }
+  .legend { left: 14px; bottom: 12px; }
+  .issues { grid-template-columns: minmax(0, 1fr); }
+  .cmp h1 { font-size: 28px; }
+  .how li { grid-template-columns: 1fr; gap: 0; }
+}
+@media (pointer: coarse) {
+  .lens button { height: 40px; }
+  .crumb { padding: 8px 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .viz-layer { animation: none; }
+  .oc-card { transition: none; }
+}
+</style>
+
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="12" cy="12" r="3.2"/><ellipse cx="12" cy="12" rx="10" ry="4.6" transform="rotate(-24 12 12)"/><circle cx="20.4" cy="8.3" r="1.3" fill="currentColor" stroke="none"/></svg>
+      <span class="brand-name">Atlas</span>
+      <span class="brand-sub">구조도 시안</span>
+    </div>
+    <nav class="tabs" role="tablist" aria-label="시안">
+      <button class="tab" role="tab" type="button" id="tab-orbit" data-view="orbit" aria-selected="true" aria-controls="panel-concept">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.3"/><circle cx="8" cy="8" r="3.1"/><circle cx="8" cy="8" r="0.8" fill="currentColor"/><circle cx="14.3" cy="8" r="1.1" fill="currentColor" stroke="none"/></svg>
+        <span class="tab-key">A</span>궤도</button>
+      <button class="tab" role="tab" type="button" id="tab-pack" data-view="pack" aria-selected="false" aria-controls="panel-concept" tabindex="-1">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.6"/><circle cx="6" cy="6.6" r="2.7"/><circle cx="10.5" cy="9.7" r="2.2"/><circle cx="6.6" cy="11.2" r="1.1"/></svg>
+        <span class="tab-key">B</span>성단</button>
+      <button class="tab" role="tab" type="button" id="tab-map" data-view="map" aria-selected="false" aria-controls="panel-concept" tabindex="-1">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><ellipse cx="8" cy="8" rx="7" ry="5.7"/><path d="M4.6 3.3 7.1 7.5 4.1 12M7.1 7.5l4.4-.7M11.5 6.8l1-3.8M11.5 6.8l.4 6.3"/></svg>
+        <span class="tab-key">C</span>지도</button>
+      <button class="tab" role="tab" type="button" id="tab-chart" data-view="chart" aria-selected="false" aria-controls="panel-concept" tabindex="-1">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.2" y="6.2" width="4" height="3.6" rx="1"/><rect x="10.8" y="1.4" width="4" height="3.2" rx="1"/><rect x="10.8" y="6.4" width="4" height="3.2" rx="1"/><rect x="10.8" y="11.4" width="4" height="3.2" rx="1"/><path d="M5.2 8H8M8 3v10M8 3h2.8M8 8h2.8M8 13h2.8"/></svg>
+        <span class="tab-key">D</span>조직도</button>
+      <button class="tab" role="tab" type="button" id="tab-dial" data-view="dial" aria-selected="false" aria-controls="panel-concept" tabindex="-1">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.4"/><path d="M8 3.2A4.8 4.8 0 0 1 12.8 8M12.8 8a4.8 4.8 0 0 1-7.4 4M5.4 12A4.8 4.8 0 0 1 8 3.2"/><path d="M8 .9v1.2M15.1 8h-1.2M8 15.1v-1.2M.9 8h1.2"/></svg>
+        <span class="tab-key">E</span>천구</button>
+      <button class="tab" role="tab" type="button" id="tab-galaxy" data-view="galaxy" aria-selected="false" aria-controls="panel-concept" tabindex="-1">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 5.2v5.6M5.2 8h5.6"/><circle cx="3" cy="3.6" r="0.9" fill="currentColor" stroke="none"/><circle cx="13" cy="4.4" r="0.9" fill="currentColor" stroke="none"/><circle cx="12.4" cy="12.6" r="1.1" fill="currentColor" stroke="none"/><circle cx="3.6" cy="12.2" r="0.7" fill="currentColor" stroke="none"/><path d="M3 3.6 8 8l5-3.6M8 8l4.4 4.6"/></svg>
+        <span class="tab-key">F</span>은하</button>
+      <button class="tab tab-compare" role="tab" type="button" id="tab-compare" data-view="compare" aria-selected="false" aria-controls="panel-compare" tabindex="-1">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.8" cy="6.8" r="4.6"/><path d="m10.2 10.2 4.2 4.2M4.8 6.8h4M6.8 4.8v4"/></svg>
+        진단 · 비교</button>
+    </nav>
+  </header>
+
+  <main class="main" id="panel-concept" role="tabpanel" aria-labelledby="tab-orbit">
+    <aside class="notes" id="notes">
+      <article data-notes="orbit">
+        <p class="notes-key">A안</p>
+        <h1 class="notes-title">궤도</h1>
+        <p class="notes-lede">지금의 궤도 콘셉트를 그대로 살렸습니다. 대신 고리 하나가 조직 단계 하나를 뜻하고, 회사 전체가 한 화면에 들어옵니다.</p>
+        <h3>나아지는 점</h3>
+        <ul>
+          <li>45개 부문과 159개 팀을 넘기지 않고 한 번에 봅니다. ‘기술본부 1/3’ 같은 페이지 넘김이 없어집니다.</li>
+          <li>안쪽부터 본부, 부문, 팀, 팀원 순서라 위치만 봐도 단계가 읽힙니다.</li>
+          <li>본부를 고르면 그 부채꼴만 넓어져 팀 이름이 읽히고, 나머지 본부는 좁아진 채 맥락으로 남습니다.</li>
+          <li>바깥 띠의 점 하나가 한 사람이라 큰 팀은 넓게, 작은 팀은 좁게 보입니다.</li>
+        </ul>
+        <h3>감수할 점</h3>
+        <ul>
+          <li>둥글게 도는 글자는 가로 글자보다 읽기가 느립니다.</li>
+          <li>팀 안의 보고 관계는 점만으로 알 수 없습니다. 오른쪽 목록이 그 역할을 맡습니다.</li>
+        </ul>
+        <h3>이럴 때 고르세요</h3>
+        <p>Orbit라는 이름과 지금 화면의 인상을 지키면서 완성도를 올리고 싶을 때.</p>
+        <h3>조작</h3>
+        <ul class="how">
+          <li><b>본부·팀 누르기</b><span>그쪽 부채꼴이 넓어집니다</span></li>
+          <li><b>가운데, Esc</b><span>회사 전체로 돌아갑니다</span></li>
+          <li><b>점에 올리기</b><span>그 사람과 맡은 일</span></li>
+        </ul>
+      </article>
+
+      <article data-notes="pack" hidden>
+        <p class="notes-key">B안</p>
+        <h1 class="notes-title">성단</h1>
+        <p class="notes-lede">원 안에 원을 담았습니다. 원의 넓이가 인원에 정확히 비례해서, 그림의 크기가 곧 사람 수입니다.</p>
+        <h3>나아지는 점</h3>
+        <ul>
+          <li>24명인 인증팀은 6명인 메시징팀보다 네 배 넓게 그려집니다. 지금 화면에서는 두 팀이 거의 같은 크기입니다.</li>
+          <li>1,847명이 모두 점 하나씩으로 있어서 사람이 몰린 곳이 바로 보입니다.</li>
+          <li>누르면 그 원으로 확대되고, 자리가 생길 때만 이름이 나타나서 글자가 겹치지 않습니다.</li>
+        </ul>
+        <h3>감수할 점</h3>
+        <ul>
+          <li>원과 원 사이에 빈 곳이 생겨 화면을 다 쓰지 못합니다.</li>
+          <li>누가 누구에게 보고하는지는 선이 없어서 드러나지 않습니다.</li>
+        </ul>
+        <h3>이럴 때 고르세요</h3>
+        <p>규모와 분포를 가장 정직하게 보여줘야 할 때. 기본 화면으로 가장 무난합니다.</p>
+        <h3>조작</h3>
+        <ul class="how">
+          <li><b>원 누르기</b><span>그 조직으로 확대합니다</span></li>
+          <li><b>바깥 누르기, Esc</b><span>한 단계 위로</span></li>
+          <li><b>점에 올리기</b><span>그 사람과 맡은 일</span></li>
+        </ul>
+      </article>
+
+      <article data-notes="map" hidden>
+        <p class="notes-key">C안</p>
+        <h1 class="notes-title">지도</h1>
+        <p class="notes-lede">Atlas라는 이름대로 조직을 한 장의 지도로 그렸습니다. 본부는 지방, 부문은 고을, 팀은 마을이고 점 하나가 한 사람입니다.</p>
+        <h3>나아지는 점</h3>
+        <ul>
+          <li>빈틈없이 화면을 채워서 같은 넓이에 가장 많은 것을 담습니다.</li>
+          <li>넓이가 인원에 비례하고 점 간격이 회사 전체에서 같아서 인구 밀도처럼 읽힙니다.</li>
+          <li>막힘 렌즈를 켜면 문제가 모인 지역이 붉게 드러납니다.</li>
+          <li>축척 막대와 위치도처럼 지도에서 익숙한 장치를 그대로 씁니다. 조직장은 지도의 수도 표시로 그렸습니다.</li>
+        </ul>
+        <h3>감수할 점</h3>
+        <ul>
+          <li>경계 모양은 계산으로 정해집니다. 시드를 고정해도 인원이 바뀌면 경계가 조금 움직입니다.</li>
+          <li>처음 보는 사람은 조직도로 읽기까지 잠깐 시간이 걸립니다.</li>
+        </ul>
+        <h3>이럴 때 고르세요</h3>
+        <p>Atlas라는 이름에 어울리고 다른 제품에 없는 인상을 원할 때.</p>
+        <h3>조작</h3>
+        <ul class="how">
+          <li><b>스크롤</b><span>확대와 축소</span></li>
+          <li><b>끌기</b><span>지도 이동</span></li>
+          <li><b>지역 누르기</b><span>한 단계 안으로 들어갑니다</span></li>
+          <li><b>Esc</b><span>한 단계 밖으로</span></li>
+        </ul>
+      </article>
+
+      <article data-notes="chart" hidden>
+        <p class="notes-key">D안</p>
+        <h1 class="notes-title">조직도</h1>
+        <p class="notes-lede">가장 익숙한 조직도를 제대로 다듬었습니다. 카드마다 사람, 업무, 막힘이 같은 자리에 있어서 훑어보기 쉽습니다.</p>
+        <h3>나아지는 점</h3>
+        <ul>
+          <li>누가 누구에게 보고하는지 선으로 분명하게 보입니다.</li>
+          <li>왼쪽에서 오른쪽으로 흘러서 14개 본부가 한 줄에 다 들어옵니다. 위에서 아래로 놓으면 가로 폭이 3,000px을 넘습니다.</li>
+          <li>팀을 펼치면 팀원과 지금 하는 일이 목록으로 나와서 이름이 잘리거나 겹치지 않습니다.</li>
+        </ul>
+        <h3>감수할 점</h3>
+        <ul>
+          <li>어느 조직이 큰지는 한눈에 들어오지 않습니다. 카드 아래 막대로 보완했습니다.</li>
+          <li>여러 팀을 펼치면 길어져서 끌어서 이동해야 합니다.</li>
+        </ul>
+        <h3>이럴 때 고르세요</h3>
+        <p>실무자가 매일 사람과 담당을 찾는 화면. 다른 시안에 ‘자세히 보기’로 붙여도 좋습니다.</p>
+        <h3>조작</h3>
+        <ul class="how">
+          <li><b>카드 누르기</b><span>선택하고 오른쪽에 자세히</span></li>
+          <li><b>둥근 단추</b><span>하위 조직 펼치기·접기</span></li>
+          <li><b>끌기, 스크롤</b><span>이동과 확대</span></li>
+        </ul>
+      </article>
+
+      <article data-notes="dial" hidden>
+        <p class="notes-key">E안</p>
+        <h1 class="notes-title">천구</h1>
+        <p class="notes-lede">천문 관측기구의 눈금판처럼 조직을 동심원의 호로 그렸습니다. 테두리 눈금으로 인원을 바로 읽습니다.</p>
+        <h3>나아지는 점</h3>
+        <ul>
+          <li>한 방향을 따라가면 본부, 부문, 팀, 사람이 한 줄로 이어집니다. 마우스를 올리면 그 선을 그어 줍니다.</li>
+          <li>테두리 눈금이 사람 수라서 어느 본부가 몇 명쯤인지 바로 읽힙니다.</li>
+          <li>가운데 원판이 지금 보는 조직의 요약판 역할을 합니다.</li>
+        </ul>
+        <h3>감수할 점</h3>
+        <ul>
+          <li>바깥쪽 작은 호에는 이름을 다 싣지 못합니다. 올려야 보입니다.</li>
+          <li>각도로 크기를 비교하는 것은 막대로 비교하는 것보다 부정확합니다.</li>
+        </ul>
+        <h3>이럴 때 고르세요</h3>
+        <p>경영진 보고처럼 전체 비중을 한 장에 담아야 할 때.</p>
+        <h3>조작</h3>
+        <ul class="how">
+          <li><b>호 누르기</b><span>그 조직이 한 바퀴를 차지합니다</span></li>
+          <li><b>가운데, Esc</b><span>한 단계 위로</span></li>
+          <li><b>올리기</b><span>그 방향의 경로를 보여줍니다</span></li>
+        </ul>
+      </article>
+
+      <article data-notes="galaxy" hidden>
+        <p class="notes-key">F안</p>
+        <h1 class="notes-title">은하</h1>
+        <p class="notes-lede">지금 화면의 분위기를 가장 많이 남긴 안입니다. 사람은 별, 팀은 별자리, 본부는 은하가 되고, 선은 실제 보고 라인만 잇습니다.</p>
+        <h3>나아지는 점</h3>
+        <ul>
+          <li>같은 모양의 아이콘 대신 별의 크기와 밝기가 역할을 말합니다. 대표, 본부장, 부문장, 팀장, 팀원 순으로 밝습니다.</li>
+          <li>확대한 만큼만 이름이 나타나서 이름표가 겹치지 않습니다.</li>
+          <li>막힘 렌즈에서는 막힌 사람만 붉게 빛나서 바로 찾습니다.</li>
+        </ul>
+        <h3>감수할 점</h3>
+        <ul>
+          <li>구조를 정확히 읽는 데는 가장 약합니다. 인상이 우선인 화면입니다.</li>
+          <li>별이 계속 반짝여서 오래 작업하는 화면으로는 피곤할 수 있습니다. 동작 줄이기 설정을 켜면 멈춥니다.</li>
+        </ul>
+        <h3>이럴 때 고르세요</h3>
+        <p>첫 화면, 대기 화면, 발표 장면처럼 인상이 중요한 곳.</p>
+        <h3>조작</h3>
+        <ul class="how">
+          <li><b>스크롤, 끌기</b><span>확대와 이동</span></li>
+          <li><b>별 누르기</b><span>그 팀으로 다가갑니다</span></li>
+          <li><b>Esc</b><span>한 단계 위로</span></li>
+        </ul>
+      </article>
+    </aside>
+
+    <section class="stage" aria-label="시안 화면">
+      <div class="viz" id="viz">
+        <div class="viz-layer" id="viz-layer"></div>
+        <div class="viz-head">
+          <nav class="crumbs" id="crumbs" aria-label="보고 있는 조직"></nav>
+          <p class="focus-stats" id="focus-stats"></p>
+        </div>
+        <div class="lens" role="group" aria-label="색으로 볼 것">
+          <span class="lens-label">색</span>
+          <button type="button" data-lens="structure" aria-pressed="true">구조</button>
+          <button type="button" data-lens="load" aria-pressed="false">업무량</button>
+          <button type="button" data-lens="blocked" aria-pressed="false">막힘</button>
+        </div>
+        <div class="legend" id="legend"></div>
+        <p class="hint" id="hint"></p>
+        <div class="tip" id="tip" hidden></div>
+      </div>
+      <aside class="inspector" id="inspector" aria-label="고른 조직의 자세한 정보" aria-live="polite"></aside>
+    </section>
+  </main>
+
+  <main class="compare" id="panel-compare" role="tabpanel" aria-labelledby="tab-compare" hidden>
+    <div class="cmp">
+      <h1>지금 화면이 아쉬운 이유</h1>
+      <p class="lede">보내주신 화면에서 품질을 떨어뜨리는 지점 일곱 곳입니다. 여섯 시안은 모두 이 문제를 푸는 데서 출발했고, 같은 규모의 가상 데이터(본부 14 · 부문 45 · 팀 159 · 사람 1,847 · 열린 업무 3,301)로 그렸습니다.</p>
+      <figure class="shot">
+        <img src="current.jpg" alt="현재 Atlas 화면. 가운데 기술본부 1/3이 있고, 바깥 고리에 다른 부문들이 같은 모양의 사람 아이콘으로 놓여 있다." width="1600" height="900">
+        <span class="pin" style="left:55%;top:42.2%">1</span>
+        <span class="pin" style="left:64%;top:68%">2</span>
+        <span class="pin" style="left:37.6%;top:55.6%">3</span>
+        <span class="pin" style="left:37.4%;top:35.6%">4</span>
+        <span class="pin" style="left:47.6%;top:94.7%">5</span>
+        <span class="pin" style="left:60.4%;top:56.5%">6</span>
+        <span class="pin" style="left:79.4%;top:2.3%">7</span>
+        <figcaption>보내주신 화면</figcaption>
+      </figure>
+      <ol class="issues">
+        <li class="issue"><span class="pin">1</span><div><h3>모두 같은 아이콘</h3><p>대표, 본부장, 팀장, 팀원이 모두 같은 빛나는 사람 모양입니다. 크기 차이도 작아서 누가 위인지 모양으로 알 수 없습니다.</p></div></li>
+        <li class="issue"><span class="pin">2</span><div><h3>크기가 인원을 말하지 않음</h3><p>24명인 인증팀과 6명인 메시징팀이 거의 같은 크기로 그려집니다. 인증팀은 일부만 보여서 규모가 줄어 보입니다.</p></div></li>
+        <li class="issue"><span class="pin">3</span><div><h3>글자가 겹치고 잘림</h3><p>이름, 업무명, 아이콘이 서로 겹치고 ‘검색 클러스…’처럼 잘립니다. 이름표가 자리를 확인하지 않고 놓입니다.</p></div></li>
+        <li class="issue"><span class="pin">4</span><div><h3>뜻 없는 바깥 고리</h3><p>고리 위 20여 개 부문은 이름 없이 같은 모양입니다. 원근 때문에 앞뒤로 크기만 달라져서 크기가 무언가를 뜻하는 것처럼 오해하게 됩니다.</p></div></li>
+        <li class="issue"><span class="pin">5</span><div><h3>한 번에 한 부문만</h3><p>45개 부문을 ‘1/3, 2/3’처럼 넘겨 봐야 해서 회사 전체의 모양이 머리에 남지 않습니다.</p></div></li>
+        <li class="issue"><span class="pin">6</span><div><h3>핵심 숫자가 흐린 글씨에만</h3><p>업무 276, 막힘 27 같은 숫자가 10px 안팎의 회색 글씨에만 있고, 그림은 어디가 막혔는지 아무것도 강조하지 않습니다.</p></div></li>
+        <li class="issue"><span class="pin">7</span><div><h3>모두 같은 무게의 머리글</h3><p>통계 여섯 개와 동작 일곱 개가 같은 크기, 같은 색으로 늘어서 있어서 무엇부터 봐야 할지 알 수 없습니다.</p></div></li>
+      </ol>
+
+      <h2>여섯 시안에 공통으로 적용한 원칙</h2>
+      <ul class="principles">
+        <li><b>크기는 인원이다</b><span>넓이, 각도, 점의 수가 모두 사람 수에 비례합니다. 크기가 다른 뜻을 갖지 않습니다.</span></li>
+        <li><b>색은 질문에만 쓴다</b><span>평소에는 무채색입니다. ‘업무량’과 ‘막힘’을 켤 때만 색이 뜻을 가집니다.</span></li>
+        <li><b>글자는 자리가 있을 때만</b><span>확대 단계와 남은 공간을 보고 이름을 드러냅니다. 겹칠 것 같으면 숨깁니다.</span></li>
+        <li><b>전체에서 부분으로</b><span>회사 전체에서 시작해 누르면 들어가고, Esc나 위쪽 경로로 나옵니다.</span></li>
+        <li><b>그림 옆에는 목록</b><span>오른쪽 패널이 같은 내용을 목록으로 보여줘서 그림으로 못 읽는 값도 모두 읽힙니다.</span></li>
+      </ul>
+
+      <h2>시안 비교</h2>
+      <div class="table-wrap">
+        <table class="matrix">
+          <thead>
+            <tr>
+              <th scope="col">기준</th>
+              <th scope="col" class="col-now">지금 화면</th>
+              <th scope="col"><small>A</small>궤도</th>
+              <th scope="col"><small>B</small>성단</th>
+              <th scope="col"><small>C</small>지도</th>
+              <th scope="col"><small>D</small>조직도</th>
+              <th scope="col"><small>E</small>천구</th>
+              <th scope="col"><small>F</small>은하</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">회사 전체가 한눈에</th>
+              <td class="col-now" data-r="1"><span class="meter"><i></i><i></i><i></i></span>약함</td>
+              <td data-r="3"><span class="meter"><i></i><i></i><i></i></span>좋음</td>
+              <td data-r="3"><span class="meter"><i></i><i></i><i></i></span>좋음</td>
+              <td data-r="3"><span class="meter"><i></i><i></i><i></i></span>좋음</td>
+              <td data-r="1"><span class="meter"><i></i><i></i><i></i></span>약함</td>
+              <td data-r="3"><span class="meter"><i></i><i></i><i></i></span>좋음</td>
+              <td data-r="2"><span class="meter"><i></i><i></i><i></i></span>보통</td></tr>
+            <tr><th scope="row">크기가 인원과 비례</th>
+              <td class="col-now" data-r="1"><span class="meter"><i></i><i></i><i></i></span>약함</td>
+              <td data-r="2"><span class="meter"><i></i><i></i><i></i></span>보통</td>
+              <td data-r="3"><span class="meter"><i></i><i></i><i></i></span>좋음</td>
+              <td data-r="3"><span class="meter"><i></i><i></i><i></i></span>좋음</td>
+              <td data-r="1"><span class="meter"><i></i><i></i><i></i></span>약함</td>
+              <td data-r="2"><span class="meter"><i></i><i></i><i></i></span>보통</td>
+              <td data-r="2"><span class="meter"><i></i><i></i><i></i></span>보통</td></tr>
+            <tr><th scope="row">이름이 잘 읽힘</th>
+              <td class="col-now" data-r="1"><span class="meter"><i></i><i></i><i></i></span>약함</td>
+              <td data-r="2"><span class="meter"><i></i><i></i><i></i></span>보통</td>
+              <td data-r="3"><span class="meter"><i></i><i></i><i></i></span>좋음</td>
+              <td data-r="2"><span class="meter"><i></i><i></i><i></i></span>보통</td>
+              <td data-r="3"><span class="meter"><i></i><i></i><i></i></span>좋음</td>
+              <td data-r="2"><span class="meter"><i></i><i></i><i></i></span>보통</td>
+              <td data-r="1"><span class="meter"><i></i><i></i><i></i></span>약함</td></tr>
+            <tr><th scope="row">보고 라인이 보임</th>
+              <td class="col-now" data-r="2"><span class="meter"><i></i><i></i><i></i></span>보통</td>
+              <td data-r="2"><span class="meter"><i></i><i></i><i></i></span>보통</td>
+              <td data-r="1"><span class="meter"><i></i><i></i><i></i></span>약함</td>
+              <td data-r="1"><span class="meter"><i></i><i></i><i></i></span>약함</td>
+              <td data-r="3"><span class="meter"><i></i><i></i><i></i></span>좋음</td>
+              <td data-r="2"><span class="meter"><i></i><i></i><i></i></span>보통</td>
+              <td data-r="2"><span class="meter"><i></i><i></i><i></i></span>보통</td></tr>
+            <tr><th scope="row">막힌 곳 찾기</th>
+              <td class="col-now" data-r="1"><span class="meter"><i></i><i></i><i></i></span>약함</td>
+              <td data-r="3"><span class="meter"><i></i><i></i><i></i></span>좋음</td>
+              <td data-r="3"><span class="meter"><i></i><i></i><i></i></span>좋음</td>
+              <td data-r="3"><span class="meter"><i></i><i></i><i></i></span>좋음</td>
+              <td data-r="2"><span class="meter"><i></i><i></i><i></i></span>보통</td>
+              <td data-r="3"><span class="meter"><i></i><i></i><i></i></span>좋음</td>
+              <td data-r="3"><span class="meter"><i></i><i></i><i></i></span>좋음</td></tr>
+            <tr><th scope="row">지금 인상 유지</th>
+              <td class="col-now">기준</td>
+              <td data-r="3"><span class="meter"><i></i><i></i><i></i></span>높음</td>
+              <td data-r="2"><span class="meter"><i></i><i></i><i></i></span>보통</td>
+              <td data-r="1"><span class="meter"><i></i><i></i><i></i></span>낮음</td>
+              <td data-r="1"><span class="meter"><i></i><i></i><i></i></span>낮음</td>
+              <td data-r="2"><span class="meter"><i></i><i></i><i></i></span>보통</td>
+              <td data-r="3"><span class="meter"><i></i><i></i><i></i></span>높음</td></tr>
+            <tr><th scope="row">구현 부담</th>
+              <td class="col-now">—</td>
+              <td>보통</td>
+              <td>가벼움</td>
+              <td>보통</td>
+              <td>보통</td>
+              <td>가벼움</td>
+              <td>무거움</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2>추천</h2>
+      <div class="pick">
+        <div class="pick-main">
+          <small>기본 화면</small>
+          <b>C안 지도 + D안 조직도</b>
+          <p>지도로 회사 전체와 막힌 곳을 보고, 한 팀을 고르면 조직도로 사람과 보고 라인을 봅니다. 화면을 가장 알차게 쓰고 Atlas라는 이름과도 맞습니다.</p>
+          <button type="button" data-go="map">C안 보기</button>
+        </div>
+        <div>
+          <small>가장 안전한 선택</small>
+          <b>B안 성단</b>
+          <p>익숙한 형태라 설명이 거의 필요 없고 구현도 가볍습니다. 지도 모양이 낯설다는 반응이 나오면 이쪽으로 가세요.</p>
+          <button type="button" data-go="pack">B안 보기</button>
+        </div>
+        <div>
+          <small>지금 인상을 지킬 때</small>
+          <b>A안 궤도</b>
+          <p>Orbit다운 동심원 인상을 그대로 두고 뜻과 규모만 바로잡은 안입니다. 대기 화면에는 F안 은하를 곁들일 수 있습니다.</p>
+          <button type="button" data-go="orbit">A안 보기</button>
+        </div>
+      </div>
+
+      <h2>구현 메모</h2>
+      <ul class="memo">
+        <li><b>데이터</b> 사람마다 소속 팀, 열린 업무 수, 막힌 업무 수만 있으면 여섯 시안을 모두 그릴 수 있습니다.</li>
+        <li><b>그리기</b> 사람 점은 1,800개가 넘어서 캔버스로 그렸습니다. 조직도(D안)만 카드가 HTML이고 연결선은 SVG입니다.</li>
+        <li><b>A안</b> 본부 14개의 각도만 보간하면 부문, 팀, 사람 좌표가 따라옵니다. 어안 확대가 가볍게 돌아갑니다.</li>
+        <li><b>B안</b> d3.pack과 d3.interpolateZoom. 가장 표준적인 방식이라 유지보수가 쉽습니다.</li>
+        <li><b>C안</b> d3-voronoi-treemap에 시드를 고정했습니다. 팀 안의 점은 최선 후보 표본으로 고르게 놓습니다. 계산은 한 번이면 되고 결과를 저장해 둘 수 있습니다.</li>
+        <li><b>E안</b> d3.partition. 각도와 반지름을 함께 보간해서 조직이 한 바퀴를 차지하도록 확대합니다.</li>
+        <li><b>F안</b> d3.pack 좌표에 소용돌이 변형을 더하고, 빛 번짐은 미리 그린 스프라이트를 겹쳐 그립니다. 60fps를 유지하려면 반짝임을 끌 수 있어야 합니다.</li>
+      </ul>
+    </div>
+  </main>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/d3-weighted-voronoi@1.1.3/build/d3-weighted-voronoi.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/d3-voronoi-map@2.1.1/build/d3-voronoi-map.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/d3-voronoi-treemap@1.1.2/build/d3-voronoi-treemap.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/shared.js"></script>
+<script src="js/orbit.js"></script>
+<script src="js/pack.js"></script>
+<script src="js/map.js"></script>
+<script src="js/chart.js"></script>
+<script src="js/dial.js"></script>
+<script src="js/galaxy.js"></script>
+<script src="js/app.js"></script>
